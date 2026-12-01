@@ -14,3 +14,8 @@ Thumbs.db
 .workbuddy/
 __pycache__/
 *.pyc
+
+# 回归测试 / 预览用的临时截图
+_test_*.png
+_shot_*.png
+_icon_preview.png
