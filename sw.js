@@ -1,5 +1,5 @@
 /* 狼人杀法官工具 · 离线缓存（仅 PWA 用；原生 App 内不走这里） */
-var CACHE = 'wolf-judge-v1';
+var CACHE = 'wolf-judge-v2';
 var ASSETS = [
   './',
   './index.html',

@@ -10,6 +10,8 @@ on:
         required: false
         default: 'macos-15'
   push:
+    branches:
+      - main
     paths:
       - "ios/**"
       - "index.html"
