@@ -112,6 +112,7 @@ def main():
             log("已创建仓库：%s" % repo["html_url"])
 
     # 2) 推送
+    head_sha = run(["git", "rev-parse", "HEAD"], token)[1].strip()
     run(["git", "remote", "remove", "origin"], token, check=False)
     remote = "https://x-access-token:%s@github.com/%s/%s.git" % (token, owner, name)
     run(["git", "remote", "add", "origin", remote], token)
@@ -127,13 +128,15 @@ def main():
     log("推送完成")
 
     # 3) 等 Actions
-    log("等待 Actions 启动…")
+    log("等待 Actions 启动（commit %s）…" % head_sha[:7])
     deadline = time.time() + args.timeout
     run_id = None
     while time.time() < deadline:
-        runs, _ = call("/repos/%s/%s/actions/runs?per_page=10" % (owner, name), token)
+        runs, _ = call("/repos/%s/%s/actions/runs?per_page=20" % (owner, name), token)
         for r in (runs or {}).get("workflow_runs", []):
-            if r.get("path", "").endswith(WORKFLOW_FILE) and r["head_branch"] == args.branch:
+            if (r.get("path", "").endswith(WORKFLOW_FILE)
+                    and r.get("head_branch") == args.branch
+                    and r.get("head_sha") == head_sha):
                 run_id = r["id"]
                 break
         if run_id:
