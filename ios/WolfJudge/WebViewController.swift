@@ -2,14 +2,22 @@ import UIKit
 import WebKit
 
 /// 整个 App 只有一个页面：全屏 WKWebView 载入包内的 index.html。
-/// 页面自己处理安全区、滚动与返回逻辑，原生层只负责：
+/// 页面自己处理安全区与返回逻辑，原生层只负责补齐安卓端有、iOS 端缺的能力：
 /// 1. 从包内提供资源（wolfjudge://）
 /// 2. 提供一个同步可读的 Key-Value 存储（复用了页面里的 AndroidStore 接口名）
-/// 3. 关掉回弹 / 缩放 / 长按菜单这些 iOS 上多余的交互
+/// 3. 键盘弹出时收缩 WebView 视口（对齐安卓 manifest 的 windowSoftInputMode=adjustResize）
+/// 4. exitApp 落地（安卓 finish() 的等价行为）
+/// 5. 关掉双击 / 双指缩放（对齐安卓 setSupportZoom(false)）
+/// 6. 关掉回弹、长按菜单这些 iOS 上多余的交互
 final class WebViewController: UIViewController {
 
     private var webView: WKWebView!
     private var handlers: [MessageProxy] = []
+    private var keyboardObservers: [NSObjectProtocol] = []
+
+    /// 键盘遮住的高度（points）。页面是 position:fixed 铺满，收缩 WebView 的 frame
+    /// 就会让所有 .screen 跟着缩，内部滚动容器自动可滚 —— 等价于安卓的 adjustResize。
+    private var keyboardOverlap: CGFloat = 0
 
     // MARK: - 生命周期
 
@@ -18,6 +26,21 @@ final class WebViewController: UIViewController {
         view.backgroundColor = .white
         setupWebView()
         loadPage()
+        observeKeyboard()
+    }
+
+    deinit {
+        keyboardObservers.forEach { NotificationCenter.default.removeObserver($0) }
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        guard let webView = webView else { return }
+        let height = max(0, view.bounds.height - keyboardOverlap)
+        let target = CGRect(x: 0, y: 0, width: view.bounds.width, height: height)
+        if webView.frame != target {
+            webView.frame = target
+        }
     }
 
     override var preferredStatusBarStyle: UIStatusBarStyle { .darkContent }
@@ -38,8 +61,9 @@ final class WebViewController: UIViewController {
         configuration.setURLSchemeHandler(BundleSchemeHandler(root: webRoot),
                                           forURLScheme: BundleSchemeHandler.scheme)
 
+        let bootstrap = Self.bootstrapScript()
         let controller = WKUserContentController()
-        controller.addUserScript(WKUserScript(source: Self.bootstrapScript(),
+        controller.addUserScript(WKUserScript(source: bootstrap,
                                               injectionTime: .atDocumentStart,
                                               forMainFrameOnly: true))
 
@@ -54,9 +78,15 @@ final class WebViewController: UIViewController {
         handlers.append(storeProxy)
 
         let lifeProxy = MessageProxy()
-        lifeProxy.onMessage = { body in
-            if let action = body as? String, action == "ready" {
-                // 页面首帧已渲染完，可用于埋点 / 关闭启动占位图
+        lifeProxy.onMessage = { [weak self] body in
+            guard let action = body as? String else { return }
+            switch action {
+            case "ready":
+                self?.pageDidBecomeReady()
+            case "exit":
+                self?.leaveApp()
+            default:
+                break
             }
         }
         controller.add(lifeProxy, name: "wolfLife")
@@ -65,7 +95,7 @@ final class WebViewController: UIViewController {
         configuration.userContentController = controller
 
         let webView = WKWebView(frame: view.bounds, configuration: configuration)
-        webView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        webView.autoresizingMask = [.flexibleWidth]
         webView.isOpaque = false
         webView.backgroundColor = .white
         webView.scrollView.backgroundColor = .white
@@ -79,9 +109,13 @@ final class WebViewController: UIViewController {
         webView.allowsBackForwardNavigationGestures = false
         webView.navigationDelegate = self
         webView.uiDelegate = self
+        // 对齐安卓 setTextZoom(100)：字号只由页面内设置控制，不跟随系统字号
+        webView.pageZoom = 1.0
         #if DEBUG
         if #available(iOS 16.4, *) { webView.isInspectable = true }
         #endif
+
+        lockZoom(webView)
 
         view.addSubview(webView)
         self.webView = webView
@@ -94,6 +128,79 @@ final class WebViewController: UIViewController {
         components.path = "/" + BundleSchemeHandler.rootIndex
         guard let url = components.url else { return }
         webView.load(URLRequest(url: url))
+    }
+
+    // MARK: - 缩放锁（安卓 setSupportZoom(false) / setBuiltInZoomControls(false)）
+
+    /// WKWebView 的捏合手势是懒创建的，didFinish 之后再锁一次最稳
+    private func lockZoom(_ webView: WKWebView) {
+        webView.scrollView.minimumZoomScale = 1
+        webView.scrollView.maximumZoomScale = 1
+        webView.scrollView.zoomScale = 1
+        webView.scrollView.pinchGestureRecognizer?.isEnabled = false
+    }
+
+    // MARK: - 键盘（安卓 windowSoftInputMode=adjustResize）
+
+    private func observeKeyboard() {
+        let center = NotificationCenter.default
+        keyboardObservers.append(center.addObserver(forName: UIResponder.keyboardWillChangeFrameNotification,
+                                                    object: nil, queue: .main) { [weak self] note in
+            self?.applyKeyboard(note)
+        })
+        keyboardObservers.append(center.addObserver(forName: UIResponder.keyboardWillHideNotification,
+                                                    object: nil, queue: .main) { [weak self] note in
+            self?.applyKeyboard(note, hidden: true)
+        })
+    }
+
+    private func applyKeyboard(_ note: Notification, hidden: Bool = false) {
+        var overlap: CGFloat = 0
+        if !hidden,
+           let frame = (note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue {
+            let inView = view.convert(frame, from: nil)
+            overlap = max(0, view.bounds.maxY - inView.minY)
+        }
+        if abs(overlap - keyboardOverlap) < 0.5 { return }
+        keyboardOverlap = overlap
+        let duration = (note.userInfo?[UIResponder.keyboardAnimationDurationUserInfoKey] as? Double) ?? 0.25
+        view.setNeedsLayout()
+        UIView.animate(withDuration: duration, delay: 0,
+                       options: [.beginFromCurrentState, .curveEaseOut]) {
+            self.view.layoutIfNeeded()
+        }
+        if overlap > 0 { scrollFocusedFieldIntoView(after: duration) }
+    }
+
+    /// 视口收缩后，当前输入框可能仍落在折叠线以下，主动把它滚到中间
+    private func scrollFocusedFieldIntoView(after delay: Double) {
+        let script = """
+        (function(){
+          var el = document.activeElement;
+          if (!el || el === document.body || !el.scrollIntoView) return;
+          el.scrollIntoView({ block: 'center', inline: 'nearest' });
+        })();
+        """
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay + 0.05) { [weak self] in
+            self?.webView.evaluateJavaScript(script, completionHandler: nil)
+        }
+    }
+
+    // MARK: - 退出（安卓 finish() 的等价行为）
+
+    /// iOS 不允许 App 自己 exit()，这里把 App 挂起回桌面：
+    /// 对用户来说与「退出」一致，从多任务回来还能接着上一局。
+    private func leaveApp() {
+        DispatchQueue.main.async {
+            let selector = NSSelectorFromString("suspend")
+            if UIApplication.shared.responds(to: selector) {
+                _ = UIApplication.shared.perform(selector)
+            }
+        }
+    }
+
+    private func pageDidBecomeReady() {
+        // 首帧已渲染完，可用于埋点 / 关闭启动占位图
     }
 
     // MARK: - 注入存储桥
@@ -132,6 +239,10 @@ final class WebViewController: UIViewController {
             ready: function(){ post('wolfLife', 'ready'); },
             exitApp: function(){ post('wolfLife', 'exit'); }
           };
+          // 双指缩放兜底：viewport 已声明 user-scalable=no，这里再拦一道手势
+          document.addEventListener('gesturestart', function(e){
+            if (e.cancelable) e.preventDefault();
+          }, { passive: false });
         })();
         """
     }
@@ -161,6 +272,10 @@ extension WebViewController: WKNavigationDelegate {
             UIApplication.shared.open(url, options: [:], completionHandler: nil)
         }
         decisionHandler(.cancel)
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        lockZoom(webView)
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {

@@ -105,6 +105,25 @@ git push -u origin main
 
 ---
 
+## 与安卓版（APK）的功能对齐
+
+两端跑的是**同一份 `index.html`**，所以玩法、词库、版型配置、历史复盘天然一致（构建时各自拷一份，`md5` 相同）。差异只在原生外壳，1.1 版已逐条补齐：
+
+| 能力 | 安卓实现 | iOS 实现（1.1） |
+|---|---|---|
+| 页面资源 | `assets/index.html` | `web/`（folder reference，整目录进包） |
+| 持久化 | `SharedPreferences` + `AndroidStore` 同步接口 | `UserDefaults` + 同名桥（document start 注入快照） |
+| 键盘顶起页面 | `windowSoftInputMode="adjustResize"` | 监听键盘 frame，收缩 WKWebView 的 frame（页面是 `position:fixed` 铺满，收缩即等价） |
+| 输入框聚焦 | `setTextZoom(100)`，不缩放 | `.ios .finput` 抬到 16px + `pageZoom = 1.0`，规避 iOS「字号<16px 自动放大且不缩回」 |
+| 缩放 | `setSupportZoom(false)`、关内置缩放控件 | `pinchGestureRecognizer` 关闭、`min/maxZoomScale = 1`、拦 `gesturestart` |
+| 回弹 | `setOverScrollMode(NEVER)` | `scrollView.bounces = false` |
+| 退出应用 | `finish()` | 挂起回桌面（iOS 不允许自杀式退出，从多任务回来还能接着上一局） |
+| 返回上一级 | 物理返回键 → `window.appBack()` | iOS 无硬件返回键，页面每屏都有「返回」按钮（同一套 `appBack` 逻辑） |
+
+> 只有一处无法完全等价：安卓的物理返回键。iOS 端靠页面内的「返回」按钮，行为链完全一样（设置面板 → 版型设置 → 配置 → 版型列表 → 对局 → 复盘 → 首页）。
+
+---
+
 ## 工程结构
 
 ```
@@ -147,10 +166,11 @@ bash build_apk.sh        # Android（脚本里已自动拷贝）
 
 ## 验证情况
 
-已做（静态）：
+已做：
 
-- `project.pbxproj` / `xcscheme` 结构自检：括号配平、24 位对象 ID 全部有定义且被引用、Scheme 的 BlueprintIdentifier 与 target 一致。
+- **云端真编译过**：GitHub `macos-15`（Xcode 16.4）`archive` 成功，Swift 无编译错误，产出 ipa 里 Mach-O 为 arm64、`web/index.html` 与本地 `md5` 一致。
+- **WebKit 引擎回归**（iOS 的同一个内核，iPad 视口 820×1180）：首页三个入口、版型配置 → 版型设置改名/加词、开始游戏、方块拖入玩家卡与信息栏、设置滑块，全部正常，无 JS 报错。
+- `project.pbxproj` / `xcscheme` 结构自检：括号配平、对象 ID 全部有定义且被引用、Scheme 的 BlueprintIdentifier 与 target 一致。
 - AppIcon 18 个尺寸齐全（iPhone 8 档 + iPad 5 档 + 1024 营销图），PNG 为 RGB 无 alpha（App Store 硬性要求）。
-- Swift 代码人工核对过 API 可用性（`isInspectable` 已用 `#available` 与 `#if DEBUG` 双重保护，部署目标 14.0）。
 
-**没做**：没有 macOS，无法真正 `xcodebuild` 一次，所以第一次在 Mac / CI 上编译如果有报错，把日志发我，我按行改。
+**仍未验证**：键盘收缩视口、`exitApp` 挂起、捏合锁这三项是原生行为，只能在真机上观察（本机无 macOS / iOS 模拟器）。装好后如果哪一项不对，把你看到的现象告我，我按行改。

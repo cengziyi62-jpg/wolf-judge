@@ -12,6 +12,17 @@
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="manifest" href="manifest.webmanifest">
 <title>狼人杀法官工具</title>
+<script>
+/* 平台打标：iOS 上输入框字号会被自动放大，需单独处理（见 .ios .finput） */
+(function(){
+  var ua = navigator.userAgent || '';
+  try {
+    if (/iP(hone|ad|od)/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)) {
+      document.documentElement.className += ' ios';
+    }
+  } catch(e){}
+})();
+</script>
 <style>
 :root{
   --fs:1; --ts:1; --tpx:34px;
@@ -120,6 +131,8 @@ input{ -webkit-user-select:text; user-select:text; }
   padding:9px 10px; outline:none; -webkit-appearance:none; appearance:none;
 }
 .finput::placeholder{ color:var(--ink); opacity:.3; }
+/* iOS：聚焦字号小于 16px 的输入框会自动放大页面且不缩回，打上 .ios 后单独抬到 16px */
+.ios .finput{ font-size:max(16px, .86rem); }
 .addline{ display:flex; gap:8px; align-items:stretch; }
 .addline .finput{ flex:1 1 auto; min-width:0; }
 .addline .btn-small{ flex:0 0 auto; }
