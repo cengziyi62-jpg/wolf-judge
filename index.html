@@ -1356,6 +1356,8 @@ function armDelete(btn){
 function deleteBoard(id){
   var i = boardIndexOf(id);
   if (i >= 0){ BOARDS.splice(i, 1); saveBoards(); }
+  stashDel(id);                    /* 版型没了，它的暂存也一并清掉 */
+  if (S && S.boardId === id){ S = null; sel = null; }
   delArm.id = null; delArm.until = 0;
   renderCfg();
 }
