@@ -91,7 +91,17 @@ git push -u origin main
 
 ### 如果 workflow 报错
 
-把 Actions 里 `Archive（关闭签名）` 那一步的日志贴给我，我按行改。常见两类：Xcode 版本对不上（改 `runs-on: macos-15`）或某个 API 需要提高部署目标。
+把 Actions 里 `Archive（关闭签名）` 那一步的日志贴给我，我按行改。
+
+**已经踩过的坑（`runs-on` 别乱改）**：
+
+| 标签 | 现象 |
+|---|---|
+| `macos-14` | 镜像已下线，任务一启动就 `cancelled`，日志为空、没有 runner 接手 |
+| `macos-latest` | 当前指向 macOS 26 镜像，本仓库排队满 15 分钟后被取消 |
+| `macos-15` ✅ | 秒级分配，Xcode 16.4 / macOS 15.8，整个 archive 约 70 秒 |
+
+判断方法：新建一个极小 workflow（`on: [workflow_dispatch]` + `run: sw_vers && xcodebuild -version`）单独跑，比反复跑真工程快。
 
 ---
 
