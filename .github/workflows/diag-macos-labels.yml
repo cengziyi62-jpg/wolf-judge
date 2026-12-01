@@ -1,9 +1,16 @@
 name: diag-macos-labels
-on:/n  workflow_dispatch:/njobs:/n  macos_latest:/n    runs-on: macos-latest
-    steps:/n      - run: echo ok
-  macos_14:/n    runs-on: macos-14
-    steps:/n      - run: echo ok
-  macos_14_large:/n    runs-on: macos-14-large
-    steps:/n      - run: echo ok
-  macos_15_xlarge:/n    runs-on: macos-15-xlarge
-    steps:/n      - run: echo ok/n
+on:
+  workflow_dispatch:
+jobs:
+  latest:
+    runs-on: macos-latest
+    steps:
+      - run: echo ok
+  v14:
+    runs-on: macos-14
+    steps:
+      - run: echo ok
+  v15:
+    runs-on: macos-15
+    steps:
+      - run: echo ok
