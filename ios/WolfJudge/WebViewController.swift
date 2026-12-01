@@ -75,7 +75,6 @@ final class WebViewController: UIViewController {
         }
     }
 
-    override var preferredStatusBarStyle: UIStatusBarStyle { .darkContent }
     override var prefersStatusBarHidden: Bool { false }
     override var prefersHomeIndicatorAutoHidden: Bool { false }
     override var supportedInterfaceOrientations: UIInterfaceOrientationMask { .allButUpsideDown }
