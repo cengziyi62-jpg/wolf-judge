@@ -26,8 +26,13 @@
 <style>
 :root{
   --fs:1; --ts:1; --tpx:34px;
-  --ink:#111; --paper:#fff;
+  --ink:#111; --paper:#fff; --mask:rgba(17,17,17,.35);
 }
+/* 深色模式：只换两个主色，其余全部走变量，方块/卡片/边框自动跟随 */
+html[data-theme="dark"]{
+  --ink:#ececec; --paper:#131313; --mask:rgba(0,0,0,.66);
+}
+html[data-theme="dark"] body{ color-scheme:dark; }
 @media (min-width:720px){ :root{ --tpx:40px; } }
 *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
 html{ font-size:calc(16px * var(--fs)); -webkit-text-size-adjust:100%; }
@@ -60,14 +65,23 @@ button:active{ background:var(--ink); color:var(--paper); }
   padding:12px 14px calc(84px + env(safe-area-inset-bottom)) 14px;
 }
 .board{
-  display:block; width:100%; text-align:left; background:var(--paper);
+  display:flex; align-items:center; gap:10px; width:100%; text-align:left;
+  background:var(--paper); color:var(--ink);
   border:1.6px solid var(--ink); border-radius:4px;
   padding:11px 13px; margin-bottom:9px; line-height:1.2;
 }
+.board .binfo{ flex:1 1 auto; min-width:0; }
 .board .bn{ display:block; font-size:1.06rem; font-weight:800; letter-spacing:.03em; }
 .board .bs{ display:block; font-size:.73rem; opacity:.68; margin-top:4px; letter-spacing:.02em; }
 .board:active{ background:var(--ink); color:var(--paper); }
 .board:active .bs{ opacity:.85; }
+/* 暂存对局 → 版型框内右侧的「继续游戏」圆角胶囊 */
+.resume{
+  flex:0 0 auto; white-space:nowrap; border-radius:999px;
+  padding:7px 13px; font-size:.7rem; font-weight:800; letter-spacing:.04em;
+  background:var(--paper); color:var(--ink); border:1.5px solid var(--ink);
+}
+.resume:active{ background:var(--ink); color:var(--paper); }
 input{ -webkit-user-select:text; user-select:text; }
 
 /* ---------- 初始菜单 ---------- */
@@ -171,7 +185,7 @@ input{ -webkit-user-select:text; user-select:text; }
 .nhint{ font-size:.63rem; opacity:.6; margin-top:7px; letter-spacing:.04em; font-variant-numeric:tabular-nums; }
 
 /* ---------- 设置面板 ---------- */
-.sheet-mask{ position:absolute; inset:0; background:rgba(17,17,17,.35); display:none; z-index:200; }
+.sheet-mask{ position:absolute; inset:0; background:var(--mask); display:none; z-index:200; }
 .sheet-mask.on{ display:block; }
 .sheet{
   position:absolute; left:0; right:0; bottom:0;
@@ -189,6 +203,37 @@ input[type=range]::-webkit-slider-thumb{
   border:2px solid var(--ink); border-radius:50%; margin-top:-9px;
 }
 .sheet-foot{ display:flex; justify-content:flex-end; }
+
+/* 分段选择（界面设置：浅色 / 深色 / 跟随系统） */
+.seg{ display:flex; }
+.seg button{
+  flex:1 1 0; min-width:0; font-size:.73rem; font-weight:700; letter-spacing:.02em;
+  padding:9px 3px; border-radius:0; border-right-width:0; white-space:nowrap;
+}
+.seg button:first-child{ border-radius:4px 0 0 4px; }
+.seg button:last-child{ border-radius:0 4px 4px 0; border-right-width:1.6px; }
+.seg button.on{ background:var(--ink); color:var(--paper); }
+
+/* 通用确认弹窗 */
+.dlg-mask{
+  position:fixed; inset:0; background:var(--mask); display:none; z-index:300;
+  align-items:center; justify-content:center; padding:26px;
+}
+.dlg-mask.on{ display:flex; }
+.dlg{
+  width:100%; max-width:21rem; background:var(--paper); color:var(--ink);
+  border:1.6px solid var(--ink); border-radius:6px; overflow:hidden;
+  box-shadow:0 18px 44px rgba(0,0,0,.32);
+}
+.dlg-t{ padding:22px 18px 20px; font-size:.9rem; font-weight:800; letter-spacing:.04em; line-height:1.55; text-align:center; }
+.dlg-btns{ display:flex; border-top:1.6px solid var(--ink); }
+.dlg-btns button{
+  flex:1 1 0; border:0; border-radius:0; padding:13px 0;
+  font-size:.82rem; font-weight:800; letter-spacing:.1em;
+  background:var(--paper); color:var(--ink);
+}
+.dlg-btns button + button{ border-left:1.6px solid var(--ink); }
+.dlg-btns button:active{ background:var(--ink); color:var(--paper); }
 
 /* ---------- 游戏界面 ---------- */
 .gscroll{
@@ -268,8 +313,7 @@ body.dragging{ touch-action:none; }
 .irow .lab{ flex:0 0 auto; font-size:.66rem; letter-spacing:.03em; white-space:nowrap; display:flex; align-items:baseline; gap:4px; }
 .irow .lab b{ font-size:.72rem; font-weight:800; letter-spacing:.06em; }
 .irow .lab i{ font-style:normal; opacity:.6; font-size:.66rem; }
-.irow .slots{ flex:1 1 auto; display:flex; gap:2px; min-width:0; overflow-x:auto; scrollbar-width:none; min-height:calc(var(--tpx) * var(--ts) * .92); align-items:center; }
-.irow .slots::-webkit-scrollbar{ display:none; }
+.irow .slots{ flex:1 1 auto; display:flex; flex-wrap:wrap; gap:2px; min-width:0; align-content:center; min-height:calc(var(--tpx) * var(--ts) * .92); }
 .irow .tile{ --k:.92; }
 .irow.hot{ box-shadow:inset 0 0 0 2.5px var(--ink); }
 
@@ -299,11 +343,16 @@ body.dragging{ touch-action:none; }
   background:var(--paper); border-top:1.6px solid var(--ink); z-index:600;
 }
 .delzone{
-  flex:1 1 auto; border:1.6px dashed var(--ink); border-radius:4px;
+  flex:1 1 auto; min-width:0; border:1.6px dashed var(--ink); border-radius:4px;
   padding:8px 6px; text-align:center; font-size:.7rem; letter-spacing:.06em;
   background:var(--paper);
 }
 .delzone.hot{ background:var(--ink); color:var(--paper); border-style:solid; }
+.btn-clear{
+  flex:0 0 auto; white-space:nowrap; padding:8px 10px;
+  font-size:.68rem; letter-spacing:.02em;
+}
+.btn-clear .ci{ font-size:.82rem; line-height:1; margin-right:3px; }
 
 /* ---------- 历史记录 ---------- */
 .head{
@@ -441,9 +490,10 @@ body.dragging{ touch-action:none; }
         <div class="bank" id="numBank"></div>
       </div>
       <div class="info" id="infoList"></div>
-      <button class="addrow" id="btnAdd" style="margin-top:6px;"><span class="plus">＋</span><span>新增一夜一昼</span></button>
+      <button class="addrow" id="btnAdd" style="margin-top:6px;"><span class="plus">＋</span><span id="btnAddTxt">新增一昼</span></button>
     </div>
     <div class="bottombar">
+      <button class="btn-clear" id="btnClearData"><span class="ci">🗑</span>清空数据</button>
       <div class="delzone" id="delZone" data-drop="del">拖到这里删除</div>
       <button class="btn-small" id="btnEnd">结束本局</button>
     </div>
@@ -472,6 +522,14 @@ body.dragging{ touch-action:none; }
   <!-- ========== 设置 ========== -->
   <div class="sheet-mask" id="sheetMask">
     <div class="sheet">
+      <h2>界面设置</h2>
+      <div class="row-ctl">
+        <div class="seg" id="themeSeg">
+          <button type="button" data-theme="light">浅色模式</button>
+          <button type="button" data-theme="dark">深色模式</button>
+          <button type="button" data-theme="system">跟随系统</button>
+        </div>
+      </div>
       <h2>显示设置</h2>
       <div class="row-ctl">
         <div class="lab"><span>字体大小</span><span class="val" id="fsVal">100%</span></div>
@@ -482,6 +540,17 @@ body.dragging{ touch-action:none; }
         <input type="range" id="tsRange" min="80" max="150" step="1" value="100">
       </div>
       <div class="sheet-foot"><button id="btnCloseSheet" class="btn-small">关闭</button></div>
+    </div>
+  </div>
+
+  <!-- ========== 通用确认弹窗 ========== -->
+  <div class="dlg-mask" id="dlgMask">
+    <div class="dlg">
+      <div class="dlg-t" id="dlgText">是否继续？</div>
+      <div class="dlg-btns">
+        <button type="button" id="dlgNo">否</button>
+        <button type="button" id="dlgYes">是</button>
+      </div>
     </div>
   </div>
 </div>
@@ -514,25 +583,33 @@ var store = {
 /* ================= 版型 ================= */
 var MIN_PLAYERS = 4, MAX_PLAYERS = 20;
 
+/* 内置版型表：顺序即「选择版型」里的展示顺序；BOARD_VER 变更时会把老设备的版型表按新表重建 */
+var BOARD_VER = 2;
 var DEFAULT_BOARDS = [
-  { id:'b1', n:9,  name:'9人预女骑',      sub:'光与暗的第零次对决（新手友好）',
+  { id:'b7p', n:7,  name:'7人生还者',     sub:'唯一的平民',
+    ids:['狼','白','预','女','猎','守','民'], verbs:['空','刀','验','救','毒','过','守','推','爆','带'] },
+  { id:'b8p', n:8,  name:'8人诸神黄昏',   sub:'神狼大乱斗',
+    ids:['狼王','白狼王','恶灵骑士','预言家','女巫','猎人','守卫','白痴'], verbs:['空','刀','验','救','毒','过','守','推','爆','带'] },
+  { id:'b1',  n:9,  name:'9人预女骑',     sub:'光与暗的第零次对决（新手友好）',
     ids:['狼','预','女','骑','民'], verbs:['空','刀','验','救','毒','过','戳','推','爆'] },
-  { id:'b2', n:9,  name:'9人标准场',      sub:'通往强者的必经之路',
+  { id:'b2',  n:9,  name:'9人标准场',     sub:'通往强者的必经之路',
     ids:['狼','预','女','猎','民'], verbs:['空','刀','验','救','毒','过','推','爆','带'] },
-  { id:'b3', n:9,  name:'9人熊女猎',      sub:'蜂蜜？那是血浆',
+  { id:'b3',  n:9,  name:'9人熊女猎',     sub:'蜂蜜？那是血浆',
     ids:['狼','熊','女','猎','民'], verbs:['空','刀','救','毒','过','推','爆','带'] },
-  { id:'b4', n:9,  name:'9人狼王守卫',    sub:'狼王，扰乱好人视野的逻辑大神',
+  { id:'b4',  n:9,  name:'9人狼王守卫',   sub:'狼王，扰乱好人视野的逻辑大神',
     ids:['狼','王','预','女','守','民'], verbs:['空','刀','验','救','毒','过','守','推','爆','带'] },
-  { id:'b5', n:10, name:'10人隐狼骑士',   sub:'天真的面孔下，是凶险的獠牙',
+  { id:'b5',  n:10, name:'10人隐狼骑士',  sub:'天真的面孔下，是凶险的獠牙',
     ids:['狼','隐','预','女','骑','民'], verbs:['空','刀','验','救','毒','过','戳','推','爆'] },
-  { id:'b6', n:10, name:'10人暗恋者',     sub:'因爱而生的黑暗与光明',
+  { id:'b6',  n:10, name:'10人暗恋者',    sub:'因爱而生的黑暗与光明',
     ids:['狼','预','女','守','民','暗','❤️'], verbs:['空','刀','验','救','毒','过','守','推','爆'] },
-  { id:'b7', n:10, name:'10人唯邻是从',   sub:'来自黑暗深处最莫测的魔法',
+  { id:'b7',  n:10, name:'10人唯邻是从',  sub:'来自黑暗深处最莫测的魔法',
     ids:['狼','预','女','盾','墓','民','🔄'], verbs:['空','刀','验','救','毒','过','守','推','爆'] },
-  { id:'b8', n:10, name:'10人无目之夜',   sub:'远离狼群的生存之道',
+  { id:'b8',  n:10, name:'10人无目之夜',  sub:'远离狼群的生存之道',
     ids:['狼','石','隐','预','女','猎','墓','民'], verbs:['空','刀','翻','验','救','毒','过','推','爆','带'] },
-  { id:'b9', n:10, name:'10人狼王九尾狐', sub:'以血泪换昭雪，以轮次换信息', tails:true,
-    ids:['狼','王','狐','女','猎','守','民'], verbs:['空','刀','验','救','毒','守','过','推','爆','带'] }
+  { id:'b9',  n:10, name:'10人狼王九尾狐', sub:'以血泪换昭雪，以轮次换信息', tails:true,
+    ids:['狼','王','狐','女','猎','守','民'], verbs:['空','刀','验','救','毒','守','过','推','爆','带'] },
+  { id:'b12p', n:12, name:'12人标准场',   sub:'通往强者的必经之路',
+    ids:['狼','民','预','女','猎','白'], verbs:['空','刀','验','救','毒','过','推','爆','带'] }
 ];
 
 var BOARDS = [];          /* 当前生效的版型表（可增删排序，持久化） */
@@ -559,8 +636,24 @@ function loadBoards(){
   var raw = store.get('wj_boards');
   var arr = null;
   if (raw !== null && raw !== ''){ try { arr = JSON.parse(raw); } catch(e){ arr = null; } }
-  if (!Array.isArray(arr)) arr = JSON.parse(JSON.stringify(DEFAULT_BOARDS));
+  var ver = parseInt(store.get('wj_boards_ver') || '0', 10) || 0;
+
+  if (!Array.isArray(arr)){
+    arr = JSON.parse(JSON.stringify(DEFAULT_BOARDS));
+    ver = BOARD_VER;
+  } else if (ver < BOARD_VER){
+    /* 内置版型升级：按新顺序、新内容重铺一遍，用户自建的版型（不在内置表里的）整体续到后面 */
+    var custom = arr.filter(function(x){
+      if (!x || typeof x !== 'object') return false;
+      return !DEFAULT_BOARDS.some(function(d){ return d.id === x.id; });
+    });
+    arr = JSON.parse(JSON.stringify(DEFAULT_BOARDS)).concat(custom);
+    ver = BOARD_VER;
+    /* 旧版暂存里若含已被删除的版型 id，无碍（暂存按 boardId 取） */
+  }
+
   BOARDS = arr.map(normBoard);
+  store.set('wj_boards_ver', String(ver));
   saveBoards();
 }
 function saveBoards(){ store.set('wj_boards', JSON.stringify(BOARDS)); }
@@ -591,8 +684,37 @@ var uidSeq = 0;
 function uid(){ uidSeq++; return 't' + Date.now().toString(36) + uidSeq.toString(36) + Math.floor(Math.random()*900+100).toString(36); }
 
 /* ================= 偏好设置 ================= */
-var pref = { fs:1, ts:1 };
-try { var p0 = JSON.parse(store.get('wj_pref') || '{}'); if (p0 && typeof p0.fs === 'number') pref.fs = p0.fs; if (p0 && typeof p0.ts === 'number') pref.ts = p0.ts; } catch(e){}
+var pref = { fs:1, ts:1, theme:'system' };
+try {
+  var p0 = JSON.parse(store.get('wj_pref') || '{}');
+  if (p0 && typeof p0.fs === 'number') pref.fs = p0.fs;
+  if (p0 && typeof p0.ts === 'number') pref.ts = p0.ts;
+  if (p0 && (p0.theme === 'light' || p0.theme === 'dark' || p0.theme === 'system')) pref.theme = p0.theme;
+} catch(e){}
+
+/* 界面主题：浅色 / 深色 / 跟随系统 */
+var darkMQ = null;
+try { darkMQ = window.matchMedia('(prefers-color-scheme: dark)'); } catch(e){ darkMQ = null; }
+
+function effTheme(){
+  if (pref.theme === 'light' || pref.theme === 'dark') return pref.theme;
+  return (darkMQ && darkMQ.matches) ? 'dark' : 'light';
+}
+function applyTheme(){
+  var t = effTheme();
+  document.documentElement.setAttribute('data-theme', t);
+  var meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute('content', t === 'dark' ? '#131313' : '#ffffff');
+  var seg = document.getElementById('themeSeg');
+  if (seg){
+    var bs = seg.querySelectorAll('[data-theme]');
+    for (var i=0;i<bs.length;i++) bs[i].classList.toggle('on', bs[i].getAttribute('data-theme') === pref.theme);
+  }
+}
+function onSysTheme(){
+  if (pref.theme === 'system') applyTheme();
+}
+
 function applyPref(){
   document.documentElement.style.setProperty('--fs', pref.fs);
   document.documentElement.style.setProperty('--ts', pref.ts);
@@ -601,6 +723,7 @@ function applyPref(){
   if (tr) tr.value = Math.round(pref.ts*100);
   document.getElementById('fsVal').textContent = Math.round(pref.fs*100) + '%';
   document.getElementById('tsVal').textContent = Math.round(pref.ts*100) + '%';
+  applyTheme();
 }
 function savePref(){ store.set('wj_pref', JSON.stringify(pref)); }
 
@@ -610,8 +733,27 @@ var sel = null;            /* 选中：{kind:'bank',k,v} | {kind:'inst',id} */
 var curScreen = 'home';
 var replayState = null;
 
-/* 每次打开应用：清空进行中的对局（已结束的历史复盘不受影响） */
+/* 旧版本的「进行中对局」键，已由按版型分槽的暂存取代 */
 store.del('wj_prog');
+
+/* ---------- 暂存：按版型 id 分槽，可同时挂多局 ---------- */
+function stashAll(){
+  try {
+    var o = JSON.parse(store.get('wj_stash') || '{}');
+    return (o && typeof o === 'object' && !(o instanceof Array)) ? o : {};
+  } catch(e){ return {}; }
+}
+function stashSave(o){ store.set('wj_stash', JSON.stringify(o)); }
+function stashGet(bid){
+  if (!bid) return null;
+  var o = stashAll();
+  return o[bid] ? o[bid] : null;
+}
+function stashHas(bid){ return !!stashGet(bid); }
+function stashDel(bid){
+  var o = stashAll();
+  if (o[bid]){ delete o[bid]; stashSave(o); }
+}
 
 function newState(bid){
   var b = boardById(bid);
@@ -624,11 +766,16 @@ function newState(bid){
     board: snap,
     tails: (b && b.tails) ? 9 : 0,
     players: players,
-    rows: [ {kind:'night', tiles:[]}, {kind:'day', tiles:[]} ],
+    rows: [ {kind:'night', tiles:[]} ],     /* 开局只有 NIGHT I */
     started: Date.now()
   };
 }
-function saveProg(){ if (S) store.set('wj_prog', JSON.stringify(S)); }
+function saveProg(){
+  if (!S || !S.boardId) return;
+  var o = stashAll();
+  o[S.boardId] = JSON.parse(JSON.stringify(S));
+  stashSave(o);
+}
 
 /* ================= 屏幕切换 ================= */
 function go(name){
@@ -659,10 +806,13 @@ function renderHome(){
   var h = '';
   for (var i=0;i<BOARDS.length;i++){
     var b = BOARDS[i];
-    h += '<button class="board" data-bid="' + esc(b.id) + '">'
-       +   '<span class="bn">' + esc(b.name) + '</span>'
-       +   (b.sub ? '<span class="bs">' + esc(b.sub) + '</span>' : '')
-       + '</button>';
+    h += '<div class="board" data-bid="' + esc(b.id) + '">'
+       +   '<div class="binfo">'
+       +     '<span class="bn">' + esc(b.name) + '</span>'
+       +     (b.sub ? '<span class="bs">' + esc(b.sub) + '</span>' : '')
+       +   '</div>'
+       +   (stashHas(b.id) ? '<button type="button" class="resume" data-resume="' + esc(b.id) + '">继续游戏</button>' : '')
+       + '</div>';
   }
   if (!BOARDS.length) h = '<div class="empty">暂无版型<br>请先到「版型配置」中新增</div>';
   document.getElementById('boardList').innerHTML = h;
@@ -722,10 +872,6 @@ function rowLabel(row, list){
 
 function renderRows(){
   var wrap = document.getElementById('infoList');
-  var old = [];
-  var oldSlots = wrap.querySelectorAll('.slots');
-  for (var o=0;o<oldSlots.length;o++) old.push(oldSlots[o].scrollLeft);
-
   var h = '';
   for (var i=0;i<S.rows.length;i++){
     var r = S.rows[i];
@@ -735,8 +881,15 @@ function renderRows(){
        + '</div>';
   }
   wrap.innerHTML = h;
-  var newSlots = wrap.querySelectorAll('.slots');
-  for (var n=0;n<newSlots.length && n<old.length;n++) newSlots[n].scrollLeft = old[n];
+  updateAddBtn();
+}
+
+/* 按钮文案跟着最后一行走：末行是白天 → 新增一夜；末行是黑夜 → 新增一昼 */
+function updateAddBtn(){
+  var el = document.getElementById('btnAddTxt');
+  if (!el || !S) return;
+  var last = S.rows.length ? S.rows[S.rows.length - 1].kind : 'night';
+  el.textContent = (last === 'day') ? '新增一夜' : '新增一昼';
 }
 
 function renderTails(){
@@ -806,9 +959,13 @@ function addTile(holder, t){
 
 /* ================= 点击交互 ================= */
 document.addEventListener('click', function(e){
+  /* 「继续游戏」要优先于整张版型卡片 */
+  var rEl = e.target.closest ? e.target.closest('[data-resume]') : null;
+  if (rEl && curScreen === 'boards'){ resumeGame(rEl.getAttribute('data-resume')); return; }
+
   /* 版型按钮 */
   var bEl = e.target.closest ? e.target.closest('[data-bid]') : null;
-  if (bEl){ openBoard(bEl.getAttribute('data-bid')); return; }
+  if (bEl && curScreen === 'boards'){ openBoard(bEl.getAttribute('data-bid')); return; }
 
   /* 状态切换 */
   var stEl = e.target.closest ? e.target.closest('[data-st]') : null;
@@ -1031,32 +1188,54 @@ function dropOn(d, target){
 /* ================= 对局控制 ================= */
 function openBoard(bid){
   var def = boardById(bid);
-  if (!S || S.boardId !== bid){
-    S = newState(bid);
-  } else if (def && (!S.board || S.board.n !== def.n)){
-    S = newState(bid);                       /* 人数变了就按新人数重开 */
-  } else if (def){
-    S.board = JSON.parse(JSON.stringify(def)); /* 词库同步为最新配置，局内记录保留 */
-  }
+  if (!def) return;
+  S = newState(bid);              /* 点卡片 = 开新局，会覆盖该版型原有的暂存 */
   sel = null;
   renderGame();
   go('game');
   saveProg();
 }
-function backHome(){
+
+/* 「选择版型」里的「继续游戏」：回到该版型的暂存对局 */
+function resumeGame(bid){
+  var st = stashGet(bid);
+  if (!st){ renderHome(); return; }
+  var def = boardById(bid);
+  if (def && st.board){ st.board = JSON.parse(JSON.stringify(def)); }  /* 词库同步为最新配置，局内记录保留 */
+  S = st;
+  sel = null;
+  renderGame();
+  go('game');
   saveProg();
-  renderHome();
-  go('home');
 }
+
+/* 游戏界面返回：先问是否暂存，再退回「选择版型」（不是主菜单） */
+function leaveGame(){
+  if (!S){ renderHome(); go('boards'); return; }
+  showDlg('是否暂存游戏？', function(){       /* 是 */
+    keepAndLeave(true);
+  }, function(){                             /* 否：销毁本局记录 */
+    keepAndLeave(false);
+  });
+}
+function keepAndLeave(keep){
+  if (S){
+    if (keep) saveProg(); else stashDel(S.boardId);
+  }
+  S = null; sel = null;
+  renderHome();
+  go('boards');
+}
+
 function endGame(){
-  if (!S) { backHome(); return; }
+  if (!S){ renderHome(); go('home'); return; }
   var b = curBoard();
   var hist = loadHist();
   hist.unshift({ id: uid(), bid: S.boardId, name: b.name, ts: Date.now(), state: JSON.parse(JSON.stringify(S)) });
   if (hist.length > 120) hist.length = 120;
   store.set('wj_hist', JSON.stringify(hist));
+  stashDel(S.boardId);
   S = null; sel = null;
-  store.del('wj_prog');
   renderHome();
   go('home');
 }
@@ -1335,7 +1514,36 @@ function finishEdit(){
   go('config');
 }
 
+/* ================= 通用确认弹窗 ================= */
+var dlgCb = null;
+function showDlg(text, onYes, onNo){
+  var m = document.getElementById('dlgMask');
+  if (!m) return;
+  document.getElementById('dlgText').textContent = text;
+  dlgCb = { yes: onYes, no: onNo };
+  m.classList.add('on');
+}
+function closeDlg(){
+  var m = document.getElementById('dlgMask');
+  if (m) m.classList.remove('on');
+  dlgCb = null;
+}
+function dlgAnswer(yes){
+  var c = dlgCb;
+  closeDlg();
+  if (!c) return;
+  var fn = yes ? c.yes : c.no;
+  if (typeof fn === 'function') fn();
+}
+function dlgOpen(){
+  var m = document.getElementById('dlgMask');
+  return !!(m && m.classList.contains('on'));
+}
+
 /* ================= 事件绑定 ================= */
+document.getElementById('dlgYes').addEventListener('click', function(){ dlgAnswer(true); });
+document.getElementById('dlgNo').addEventListener('click', function(){ dlgAnswer(false); });
+
 document.getElementById('btnStart').addEventListener('click', function(){ renderHome(); go('boards'); });
 document.getElementById('btnBoardCfg').addEventListener('click', function(){ delArm.id = null; renderCfg(); go('config'); });
 document.getElementById('btnBoardsBack').addEventListener('click', function(){ go('home'); });
@@ -1512,15 +1720,32 @@ document.getElementById('histList').addEventListener('click', function(e){
   }
 });
 document.getElementById('btnReplayBack').addEventListener('click', function(){ go('history'); });
-document.getElementById('btnBack').addEventListener('click', backHome);
+document.getElementById('btnBack').addEventListener('click', leaveGame);
 document.getElementById('btnEnd').addEventListener('click', endGame);
+
+/* 新增一夜 / 一昼：一次只补一格，跟着末行类型走 */
 document.getElementById('btnAdd').addEventListener('click', function(){
   if (!S) return;
-  S.rows.push({ kind:'night', tiles:[] });
-  S.rows.push({ kind:'day', tiles:[] });
+  var last = S.rows.length ? S.rows[S.rows.length - 1].kind : 'night';
+  S.rows.push({ kind: (last === 'day') ? 'night' : 'day', tiles: [] });
   renderRows(); saveProg();
   var sc = document.getElementById('gameScroll');
   sc.scrollTop = sc.scrollHeight;
+});
+
+/* 清空数据（本局所有方块与昼夜记录，保留版型） */
+document.getElementById('btnClearData').addEventListener('click', function(){
+  if (!S) return;
+  showDlg('⚠️ 是否清空所有数据？', function(){
+    var fresh = newState(S.boardId);
+    fresh.started = S.started;
+    S = fresh;
+    sel = null;
+    renderGame();
+    saveProg();
+    var sc = document.getElementById('gameScroll');
+    sc.scrollTop = 0;
+  }, function(){});
 });
 
 /* 设置 */
@@ -1530,6 +1755,14 @@ document.getElementById('btnSettings').addEventListener('click', function(){
 });
 document.getElementById('btnCloseSheet').addEventListener('click', function(){ mask.classList.remove('on'); });
 mask.addEventListener('click', function(e){ if (e.target === mask) mask.classList.remove('on'); });
+/* 界面设置：浅色 / 深色 / 跟随系统 */
+document.getElementById('themeSeg').addEventListener('click', function(e){
+  var t = e.target.closest ? e.target.closest('[data-theme]') : null;
+  if (!t) return;
+  pref.theme = t.getAttribute('data-theme');
+  applyTheme();
+  savePref();
+});
 document.getElementById('fsRange').addEventListener('input', function(){
   pref.fs = parseInt(this.value, 10) / 100;
   applyPref(); savePref();
@@ -1541,12 +1774,13 @@ document.getElementById('tsRange').addEventListener('input', function(){
 
 /* ================= Android 返回键 ================= */
 window.appBack = function(){
+  if (dlgOpen()){ closeDlg(); return true; }              /* 有弹窗时，返回键 = 取消，不做选择 */
   if (mask.classList.contains('on')){ mask.classList.remove('on'); return true; }
   if (sel){ sel = null; markSel(); return true; }
   if (curScreen === 'beditor'){ finishEdit(); return true; }
   if (curScreen === 'config'){ go('home'); return true; }
   if (curScreen === 'boards'){ go('home'); return true; }
-  if (curScreen === 'game'){ backHome(); return true; }
+  if (curScreen === 'game'){ leaveGame(); return true; }
   if (curScreen === 'replay'){ renderHist(); go('history'); return true; }
   if (curScreen === 'history'){ go('home'); return true; }
   if (typeof AndroidStore !== 'undefined' && AndroidStore.exitApp) {
@@ -1557,6 +1791,10 @@ window.appBack = function(){
 
 /* ================= 启动 ================= */
 loadBoards();
+if (darkMQ){
+  if (darkMQ.addEventListener) darkMQ.addEventListener('change', onSysTheme);
+  else if (darkMQ.addListener) darkMQ.addListener(onSysTheme);
+}
 applyPref();
 renderHome();
 if (typeof AndroidStore !== 'undefined' && AndroidStore.ready) {
