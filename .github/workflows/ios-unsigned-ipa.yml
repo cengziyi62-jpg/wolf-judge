@@ -18,7 +18,9 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-14
+    # 用 macos-latest 而不是钉死的 macos-14：镜像下线后，钉死的标签会让任务
+    # 一启动就被取消（没有 runner 接手，日志为空）
+    runs-on: macos-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
