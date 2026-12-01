@@ -1,0 +1,24 @@
+name: 诊断 macOS runner
+
+# 极简对照实验：只跑 echo 和 xcodebuild -version，不 checkout、不编译。
+# 目的：区分「账号/池子分配不到机器」与「我们的构建 workflow 卡住」。
+# 如果这个任务也在 15 分钟被回收，说明是池子问题；如果能跑起来，说明问题在主 workflow。
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - name: 心跳
+        run: |
+          echo "runner 已分配"
+          sw_vers
+          uname -m
+          xcodebuild -version
+          echo "磁盘可用："
+          df -h /
