@@ -1,0 +1,81 @@
+name: Build iOS IPA (unsigned)
+
+# 没有 Mac 时用它出包：GitHub 的 macOS 机器跑 xcodebuild，
+# 产出未签名的 .ipa，下载后用 Sideloadly / AltStore 用自己的 Apple ID 签一次即可安装。
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "ios/**"
+      - "index.html"
+      - "manifest.webmanifest"
+      - "sw.js"
+      - "icons/**"
+      - ".github/workflows/ios-unsigned-ipa.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-14
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 同步网页到 iOS 工程
+        run: bash ios/sync_web.sh
+
+      - name: 显示 Xcode 版本
+        run: xcodebuild -version
+
+      - name: Archive（关闭签名）
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project ios/WolfJudge.xcodeproj \
+            -scheme WolfJudge \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/WolfJudge.xcarchive" \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            clean archive | tee "$RUNNER_TEMP/build.log"
+
+      - name: 组装未签名 IPA
+        run: |
+          set -e
+          APP="$RUNNER_TEMP/WolfJudge.xcarchive/Products/Applications/WolfJudge.app"
+          test -d "$APP"
+          ls -la "$APP"
+          # 确认网页资源真的进包了
+          test -f "$APP/web/index.html"
+          mkdir -p "$RUNNER_TEMP/Payload"
+          cp -R "$APP" "$RUNNER_TEMP/Payload/"
+          cd "$RUNNER_TEMP"
+          zip -qry WolfJudge-unsigned.ipa Payload
+          ls -lh WolfJudge-unsigned.ipa
+
+      - name: 挂到 Release（iPad 浏览器直接下 .ipa，不用解压）
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -e
+          TAG="ios-build-${GITHUB_RUN_NUMBER}"
+          gh release create "$TAG" \
+            --title "iOS 未签名包 #${GITHUB_RUN_NUMBER}" \
+            --notes "未签名 .ipa（${{ github.sha }}）。下载后用全能签 / Sideloadly / AltStore 自行签名安装。" \
+            || echo "release 已存在，直接上传"
+          gh release upload "$TAG" "$RUNNER_TEMP/WolfJudge-unsigned.ipa" --clobber
+          echo "下载地址：${{ github.server_url }}/${{ github.repository }}/releases/tag/$TAG"
+
+      - name: 上传工件
+        uses: actions/upload-artifact@v4
+        with:
+          name: WolfJudge-unsigned-ipa
+          path: ${{ runner.temp }}/WolfJudge-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 30

@@ -1,0 +1,14 @@
+# 构建产物（脚本会重新生成，不必入库）
+android/build/
+android/assets/
+build/
+*.idsig
+
+# 签名私钥：务必自己本地备份，不要提交到公开仓库
+# （丢了它，新打出来的 APK 就无法覆盖安装旧版，只能先卸载）
+android/wolfjudge.keystore
+
+# 编辑器 / 平台杂项
+.DS_Store
+Thumbs.db
+.workbuddy/

@@ -1,0 +1,975 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="法官工具">
+<meta name="format-detection" content="telephone=no">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<title>狼人杀法官工具</title>
+<style>
+:root{
+  --fs:1; --ts:1; --tpx:34px;
+  --ink:#111; --paper:#fff;
+}
+@media (min-width:720px){ :root{ --tpx:40px; } }
+*{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+html{ font-size:calc(16px * var(--fs)); -webkit-text-size-adjust:100%; }
+html,body{ margin:0; padding:0; height:100%; background:var(--paper); color:var(--ink); }
+body{
+  font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Noto Sans CJK SC","Source Han Sans SC","Microsoft YaHei",sans-serif;
+  overflow:hidden; overscroll-behavior:none;
+  -webkit-user-select:none; user-select:none; -webkit-touch-callout:none;
+}
+button{ font-family:inherit; color:var(--ink); background:var(--paper); border:1.6px solid var(--ink); border-radius:4px; cursor:pointer; }
+button:active{ background:var(--ink); color:var(--paper); }
+#app{ position:fixed; inset:0; overflow:hidden; }
+.screen{ position:absolute; inset:0; display:none; flex-direction:column; background:var(--paper); }
+.screen.active{ display:flex; }
+
+/* ---------- 通用小按钮 ---------- */
+.btn-tiny{ font-size:.68rem; padding:5px 9px; letter-spacing:.04em; }
+.btn-small{ font-size:.74rem; padding:8px 12px; letter-spacing:.04em; }
+
+/* ---------- 开始界面 ---------- */
+.home-head{
+  display:flex; align-items:flex-start; justify-content:space-between; gap:10px;
+  padding:calc(14px + env(safe-area-inset-top)) 14px 10px 14px;
+  border-bottom:1.6px solid var(--ink);
+}
+.home-title{ font-size:1.5rem; font-weight:800; margin:0; letter-spacing:.04em; line-height:1.15; }
+.home-sub{ font-size:.58rem; letter-spacing:.3em; margin:3px 0 0; opacity:.6; }
+.board-scroll{
+  flex:1; overflow-y:auto; -webkit-overflow-scrolling:touch;
+  padding:12px 14px calc(84px + env(safe-area-inset-bottom)) 14px;
+}
+.board{
+  display:block; width:100%; text-align:left; background:var(--paper);
+  border:1.6px solid var(--ink); border-radius:4px;
+  padding:11px 13px; margin-bottom:9px; line-height:1.2;
+}
+.board .bn{ display:block; font-size:1.06rem; font-weight:800; letter-spacing:.03em; }
+.board .bs{ display:block; font-size:.73rem; opacity:.68; margin-top:4px; letter-spacing:.02em; }
+.board:active{ background:var(--ink); color:var(--paper); }
+.board:active .bs{ opacity:.85; }
+.settings-fab{
+  position:absolute; left:14px; bottom:calc(14px + env(safe-area-inset-bottom));
+  font-size:.68rem; padding:7px 12px; z-index:40; background:var(--paper);
+}
+
+/* ---------- 设置面板 ---------- */
+.sheet-mask{ position:absolute; inset:0; background:rgba(17,17,17,.35); display:none; z-index:200; }
+.sheet-mask.on{ display:block; }
+.sheet{
+  position:absolute; left:0; right:0; bottom:0;
+  background:var(--paper); border-top:1.6px solid var(--ink);
+  padding:16px 18px calc(20px + env(safe-area-inset-bottom)) 18px;
+}
+.sheet h2{ font-size:.82rem; letter-spacing:.14em; margin:0 0 14px; font-weight:800; }
+.row-ctl{ margin-bottom:18px; }
+.row-ctl .lab{ display:flex; justify-content:space-between; align-items:baseline; font-size:.74rem; margin-bottom:8px; letter-spacing:.04em; }
+.row-ctl .val{ font-weight:800; font-variant-numeric:tabular-nums; }
+input[type=range]{ -webkit-appearance:none; appearance:none; width:100%; height:24px; background:transparent; margin:0; }
+input[type=range]::-webkit-slider-runnable-track{ height:2px; background:var(--ink); }
+input[type=range]::-webkit-slider-thumb{
+  -webkit-appearance:none; width:20px; height:20px; background:var(--paper);
+  border:2px solid var(--ink); border-radius:50%; margin-top:-9px;
+}
+.sheet-foot{ display:flex; justify-content:flex-end; }
+
+/* ---------- 游戏界面 ---------- */
+.gscroll{
+  flex:1; overflow-y:auto; -webkit-overflow-scrolling:touch;
+  padding:calc(6px + env(safe-area-inset-top)) 10px calc(70px + env(safe-area-inset-bottom)) 10px;
+  overscroll-behavior:contain;
+}
+body.dragging{ touch-action:none; }
+
+.game-head{ display:flex; align-items:center; gap:9px; padding:0 0 7px; }
+.game-head .gn{ font-size:.86rem; font-weight:800; letter-spacing:.05em; }
+.game-head .gk{ font-size:.62rem; opacity:.55; letter-spacing:.16em; margin-left:auto; }
+
+/* 方块 */
+.tile{
+  --k:1;
+  display:inline-flex; align-items:center; justify-content:center;
+  min-width:calc(var(--tpx) * var(--ts) * var(--k) * .92);
+  height:calc(var(--tpx) * var(--ts) * var(--k));
+  padding:0 calc(var(--tpx) * var(--ts) * var(--k) * .1);
+  background:var(--paper); color:var(--ink);
+  border:1.6px solid var(--ink); border-radius:3px;
+  font-size:calc(var(--tpx) * var(--ts) * .46 * var(--fs) * var(--k));
+  font-weight:700; line-height:1; white-space:nowrap;
+  touch-action:none; flex:0 0 auto;
+}
+.tile.blank{ background:var(--paper); }
+.tile.sel{ background:var(--ink); color:var(--paper); }
+.tile.pressed{ opacity:.4; }
+.tile.ghost{ opacity:.2; }
+.tile.dragclone{
+  position:fixed; z-index:9000; pointer-events:none; margin:0;
+  box-shadow:0 8px 18px rgba(0,0,0,.3); transform:scale(1.04);
+  background:var(--paper); color:var(--ink);
+}
+.tile.dragclone.sel{ background:var(--ink); color:var(--paper); }
+
+/* 方块库 */
+.bank{ display:flex; gap:3px; overflow-x:auto; padding:1px 0 3px; scrollbar-width:none; }
+.bank::-webkit-scrollbar{ display:none; }
+.bank .tile{ --k:.9; }
+.bank-wrap{ border-top:1.4px solid var(--ink); border-bottom:1.4px solid var(--ink); padding:5px 0; margin:9px 0; }
+.bank.ids{ border-top:1.4px solid var(--ink); border-bottom:1.4px solid var(--ink); padding:5px 0; margin:0 0 7px; }
+
+/* 身份统计 */
+.players{ display:flex; gap:6px; align-items:flex-start; }
+.pcol{ flex:1; display:flex; flex-direction:column; gap:5px; min-width:0; }
+.pcard{
+  display:flex; align-items:center; gap:4px;
+  border:1.6px solid var(--ink); border-radius:3px;
+  padding:3px 4px; min-height:calc(var(--tpx) * var(--ts) * .8 + 8px);
+}
+.pcard .st{
+  flex:0 0 auto; width:calc(var(--tpx) * var(--ts) * .7); height:calc(var(--tpx) * var(--ts) * .7);
+  display:flex; align-items:center; justify-content:center;
+  border:1.4px solid var(--ink); border-radius:3px;
+  font-size:calc(var(--tpx) * var(--ts) * .42); line-height:1;
+}
+.pcard .no{
+  flex:0 0 auto; font-size:.86rem; font-weight:800; width:1.05rem; text-align:center;
+  font-variant-numeric:tabular-nums;
+}
+.pcard .slots{ flex:1 1 auto; display:flex; flex-wrap:wrap; gap:2px; min-width:0; min-height:calc(var(--tpx) * var(--ts) * .8); align-content:center; }
+.pcard .tile{ --k:.8; }
+.pcard.dead{ border-style:dashed; }
+.pcard.dead .no{ opacity:.4; }
+.pcard.dead .slots{ opacity:.45; }
+.pcard.hot{ box-shadow:inset 0 0 0 2.5px var(--ink); }
+
+/* 信息统计 */
+.info{ display:flex; flex-direction:column; gap:5px; padding-right:1.5rem; }
+.irow{
+  display:flex; align-items:center; gap:5px;
+  border:1.6px solid var(--ink); border-radius:3px;
+  padding:3px 5px; min-height:calc(var(--tpx) * var(--ts) * .92 + 8px);
+}
+.irow .lab{ flex:0 0 auto; font-size:.66rem; letter-spacing:.03em; white-space:nowrap; display:flex; align-items:baseline; gap:4px; }
+.irow .lab b{ font-size:.72rem; font-weight:800; letter-spacing:.06em; }
+.irow .lab i{ font-style:normal; opacity:.6; font-size:.66rem; }
+.irow .slots{ flex:1 1 auto; display:flex; gap:2px; min-width:0; overflow-x:auto; scrollbar-width:none; min-height:calc(var(--tpx) * var(--ts) * .92); align-items:center; }
+.irow .slots::-webkit-scrollbar{ display:none; }
+.irow .tile{ --k:.92; }
+.irow.hot{ box-shadow:inset 0 0 0 2.5px var(--ink); }
+
+.addrow{
+  display:flex; align-items:center; justify-content:center; gap:8px;
+  width:calc(100% - 1.5rem); margin-right:1.5rem;
+  border:1.6px dashed var(--ink); border-radius:3px;
+  background:var(--paper); padding:6px; font-size:.72rem; letter-spacing:.06em;
+}
+.addrow .plus{ font-size:1.1rem; font-weight:800; line-height:1; }
+
+/* 九尾狐 */
+.tails{
+  display:flex; align-items:center; gap:10px;
+  border:1.6px solid var(--ink); border-radius:3px;
+  padding:5px 8px; margin-top:7px;
+}
+.tails .tl{ font-size:.72rem; letter-spacing:.06em; font-weight:700; }
+.tails .tgroup{ margin-left:auto; display:flex; align-items:center; gap:5px; }
+.tails .tbtn{ width:calc(var(--tpx) * var(--ts) * .78); height:calc(var(--tpx) * var(--ts) * .66); font-size:1rem; font-weight:800; line-height:1; padding:0; }
+.tails .tn{ font-size:1.05rem; font-weight:800; min-width:1.5rem; text-align:center; font-variant-numeric:tabular-nums; }
+
+/* 底部 */
+.bottombar{
+  position:absolute; left:0; right:0; bottom:0; display:flex; align-items:center; gap:8px;
+  padding:7px 10px calc(9px + env(safe-area-inset-bottom)) 10px;
+  background:var(--paper); border-top:1.6px solid var(--ink); z-index:600;
+}
+.delzone{
+  flex:1 1 auto; border:1.6px dashed var(--ink); border-radius:4px;
+  padding:8px 6px; text-align:center; font-size:.7rem; letter-spacing:.06em;
+  background:var(--paper);
+}
+.delzone.hot{ background:var(--ink); color:var(--paper); border-style:solid; }
+
+/* ---------- 历史记录 ---------- */
+.head{
+  display:flex; align-items:center; gap:10px;
+  padding:calc(12px + env(safe-area-inset-top)) 14px 10px 14px;
+  border-bottom:1.6px solid var(--ink);
+}
+.head h2{ font-size:.94rem; margin:0; font-weight:800; letter-spacing:.1em; flex:1; }
+.hist-scroll{ flex:1; overflow-y:auto; -webkit-overflow-scrolling:touch; padding:12px 14px calc(24px + env(safe-area-inset-bottom)) 14px; }
+.hitem{ border:1.6px solid var(--ink); border-radius:4px; padding:10px 12px; margin-bottom:9px; }
+.hitem .ht{ display:flex; justify-content:space-between; align-items:baseline; gap:8px; }
+.hitem .hn{ font-size:.94rem; font-weight:800; }
+.hitem .hd{ font-size:.64rem; opacity:.6; letter-spacing:.04em; margin-top:3px; }
+.hitem .hb{ display:flex; gap:6px; margin-top:9px; }
+.hitem .hb button{ flex:1; font-size:.7rem; padding:6px 0; }
+.empty{ text-align:center; font-size:.76rem; opacity:.5; padding:40px 0; letter-spacing:.1em; }
+.ro-note{ font-size:.62rem; letter-spacing:.16em; opacity:.6; }
+
+@media (min-width:720px){
+  .board-scroll, .hist-scroll, .gscroll{ max-width:760px; width:100%; margin:0 auto; }
+  .home-head, .head{ max-width:760px; margin:0 auto; width:100%; }
+  .bottombar{ padding-left:max(10px, calc(50% - 370px)); padding-right:max(10px, calc(50% - 370px)); }
+}
+</style>
+</head>
+<body>
+<div id="app">
+
+  <!-- ========== 开始界面 ========== -->
+  <section id="screen-home" class="screen active">
+    <div class="home-head">
+      <div>
+        <h1 class="home-title">狼人杀 · 法官工具</h1>
+        <p class="home-sub">WEREWOLF JUDGE</p>
+      </div>
+      <button id="btnHistory" class="btn-tiny">历史记录</button>
+    </div>
+    <div class="board-scroll" id="boardList"></div>
+    <button id="btnSettings" class="settings-fab">设置</button>
+  </section>
+
+  <!-- ========== 游戏界面 ========== -->
+  <section id="screen-game" class="screen">
+    <div class="game-head" style="padding:calc(6px + env(safe-area-inset-top)) 10px 0 10px;">
+      <button id="btnBack" class="btn-tiny">返回</button>
+      <span class="gn" id="gameName"></span>
+      <span class="gk" id="gameKind"></span>
+    </div>
+    <div class="gscroll" id="gameScroll">
+      <div class="bank ids" id="idBank"></div>
+      <div class="players" id="players"></div>
+      <div class="tails" id="tailsBar" style="display:none"></div>
+      <div class="bank-wrap">
+        <div class="bank" id="verbBank"></div>
+        <div class="bank" id="numBank"></div>
+      </div>
+      <div class="info" id="infoList"></div>
+      <button class="addrow" id="btnAdd" style="margin-top:6px;"><span class="plus">＋</span><span>新增一夜一昼</span></button>
+    </div>
+    <div class="bottombar">
+      <div class="delzone" id="delZone" data-drop="del">拖到这里删除</div>
+      <button class="btn-small" id="btnEnd">结束本局</button>
+    </div>
+  </section>
+
+  <!-- ========== 历史记录 ========== -->
+  <section id="screen-history" class="screen">
+    <div class="head">
+      <button id="btnHistBack" class="btn-tiny">返回</button>
+      <h2>历史记录</h2>
+      <button id="btnClearHist" class="btn-tiny">清空</button>
+    </div>
+    <div class="hist-scroll" id="histList"></div>
+  </section>
+
+  <!-- ========== 复盘 ========== -->
+  <section id="screen-replay" class="screen">
+    <div class="head">
+      <button id="btnReplayBack" class="btn-tiny">返回</button>
+      <h2 id="replayName">复盘</h2>
+      <span class="ro-note">只读</span>
+    </div>
+    <div class="gscroll" id="replayScroll"></div>
+  </section>
+
+  <!-- ========== 设置 ========== -->
+  <div class="sheet-mask" id="sheetMask">
+    <div class="sheet">
+      <h2>显示设置</h2>
+      <div class="row-ctl">
+        <div class="lab"><span>字体大小</span><span class="val" id="fsVal">100%</span></div>
+        <input type="range" id="fsRange" min="80" max="130" step="1" value="100">
+      </div>
+      <div class="row-ctl">
+        <div class="lab"><span>方块大小</span><span class="val" id="tsVal">100%</span></div>
+        <input type="range" id="tsRange" min="80" max="150" step="1" value="100">
+      </div>
+      <div class="sheet-foot"><button id="btnCloseSheet" class="btn-small">关闭</button></div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+'use strict';
+
+/* ================= 存储 ================= */
+var hasBridge = (typeof AndroidStore !== 'undefined' && AndroidStore && typeof AndroidStore.get === 'function');
+var mem = {};
+var store = {
+  get: function(k){
+    if (hasBridge){ try { var v = AndroidStore.get(k); if (v !== null && v !== undefined && v !== '') return v; } catch(e){} }
+    try { var l = localStorage.getItem(k); if (l !== null) return l; } catch(e){}
+    return (k in mem) ? mem[k] : null;
+  },
+  set: function(k, v){
+    mem[k] = v;
+    if (hasBridge){ try { AndroidStore.set(k, v); } catch(e){} }
+    try { localStorage.setItem(k, v); } catch(e){}
+  },
+  del: function(k){
+    delete mem[k];
+    if (hasBridge){ try { AndroidStore.set(k, ''); } catch(e){} }
+    try { localStorage.removeItem(k); } catch(e){}
+  }
+};
+
+/* ================= 版型 ================= */
+var BOARDS = [
+  { id:'b1', n:9,  name:'9人预女骑',      sub:'光与暗的第零次对决（新手友好）',
+    ids:['狼','预','女','骑','民'], verbs:['空','刀','验','救','毒','过','戳','推','爆'] },
+  { id:'b2', n:9,  name:'9人标准场',      sub:'通往强者的必经之路',
+    ids:['狼','预','女','猎','民'], verbs:['空','刀','验','救','毒','过','推','爆','带'] },
+  { id:'b3', n:9,  name:'9人熊女猎',      sub:'蜂蜜？那是血浆',
+    ids:['狼','熊','女','猎','民'], verbs:['空','刀','救','毒','过','推','爆','带'] },
+  { id:'b4', n:9,  name:'9人狼王守卫',    sub:'狼王，扰乱好人视野的逻辑大神',
+    ids:['狼','王','预','女','守','民'], verbs:['空','刀','验','救','毒','过','守','推','爆','带'] },
+  { id:'b5', n:10, name:'10人隐狼骑士',   sub:'天真的面孔下，是凶险的獠牙',
+    ids:['狼','隐','预','女','骑','民'], verbs:['空','刀','验','救','毒','过','戳','推','爆'] },
+  { id:'b6', n:10, name:'10人暗恋者',     sub:'因爱而生的黑暗与光明',
+    ids:['狼','预','女','守','民','暗','❤️'], verbs:['空','刀','验','救','毒','过','守','推','爆'] },
+  { id:'b7', n:10, name:'10人唯邻是从',   sub:'来自黑暗深处最莫测的魔法',
+    ids:['狼','预','女','盾','墓','民','🔄'], verbs:['空','刀','验','救','毒','过','守','推','爆'] },
+  { id:'b8', n:10, name:'10人无目之夜',   sub:'远离狼群的生存之道',
+    ids:['狼','石','隐','预','女','猎','墓','民'], verbs:['空','刀','翻','验','救','毒','过','推','爆','带'] },
+  { id:'b9', n:10, name:'10人狼王九尾狐', sub:'以血泪换昭雪，以轮次换信息',
+    ids:['狼','王','狐','女','猎','守','民'], verbs:['空','刀','验','救','毒','守','过','推','爆','带'] }
+];
+function boardById(id){ for (var i=0;i<BOARDS.length;i++) if (BOARDS[i].id===id) return BOARDS[i]; return null; }
+
+/* ================= 工具 ================= */
+var ROMAN = ['I','II','III','IV','V','VI','VII','VIII','IX','X','XI','XII','XIII','XIV','XV','XVI'];
+var CN = ['零','一','二','三','四','五','六','七','八','九','十'];
+function cnNum(n){
+  if (n <= 10) return CN[n];
+  if (n < 20) return '十' + CN[n-10];
+  var s = CN[Math.floor(n/10)] + '十';
+  if (n % 10) s += CN[n%10];
+  return s;
+}
+function roman(n){ return ROMAN[n-1] || String(n); }
+function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+var uidSeq = 0;
+function uid(){ uidSeq++; return 't' + Date.now().toString(36) + uidSeq.toString(36) + Math.floor(Math.random()*900+100).toString(36); }
+
+/* ================= 偏好设置 ================= */
+var pref = { fs:1, ts:1 };
+try { var p0 = JSON.parse(store.get('wj_pref') || '{}'); if (p0 && typeof p0.fs === 'number') pref.fs = p0.fs; if (p0 && typeof p0.ts === 'number') pref.ts = p0.ts; } catch(e){}
+function applyPref(){
+  document.documentElement.style.setProperty('--fs', pref.fs);
+  document.documentElement.style.setProperty('--ts', pref.ts);
+  var fr = document.getElementById('fsRange'), tr = document.getElementById('tsRange');
+  if (fr) fr.value = Math.round(pref.fs*100);
+  if (tr) tr.value = Math.round(pref.ts*100);
+  document.getElementById('fsVal').textContent = Math.round(pref.fs*100) + '%';
+  document.getElementById('tsVal').textContent = Math.round(pref.ts*100) + '%';
+}
+function savePref(){ store.set('wj_pref', JSON.stringify(pref)); }
+
+/* ================= 状态 ================= */
+var S = null;              /* 当前对局 */
+var sel = null;            /* 选中：{kind:'bank',k,v} | {kind:'inst',id} */
+var curScreen = 'home';
+var replayState = null;
+
+/* 每次打开应用：清空进行中的对局（已结束的历史复盘不受影响） */
+store.del('wj_prog');
+
+function newState(bid){
+  var b = boardById(bid);
+  var players = [];
+  for (var i=0;i<b.n;i++) players.push({ alive:true, tiles:[] });
+  return {
+    boardId: bid,
+    tails: 9,
+    players: players,
+    rows: [ {kind:'night', tiles:[]}, {kind:'day', tiles:[]} ],
+    started: Date.now()
+  };
+}
+function saveProg(){ if (S) store.set('wj_prog', JSON.stringify(S)); }
+
+/* ================= 屏幕切换 ================= */
+function go(name){
+  curScreen = name;
+  var list = document.querySelectorAll('.screen');
+  for (var i=0;i<list.length;i++) list[i].classList.remove('active');
+  var el = document.getElementById('screen-' + name);
+  if (el) el.classList.add('active');
+}
+
+/* ================= 方块渲染 ================= */
+function tileHTML(v, k, opts){
+  opts = opts || {};
+  var blank = (v === '' || v === null || v === undefined);
+  var cls = 'tile' + (blank ? ' blank' : '');
+  var attrs = ' data-v="' + esc(blank ? '' : v) + '" data-k="' + esc(k||'verb') + '"';
+  if (opts.inst) { attrs += ' data-inst="' + esc(opts.inst) + '" data-holder="' + esc(opts.holder||'') + '"'; }
+  return '<div class="' + cls + '"' + attrs + '>' + (blank ? '' : esc(v)) + '</div>';
+}
+function tilesHTML(list, holder){
+  var out = '';
+  for (var i=0;i<list.length;i++) out += tileHTML(list[i].v, list[i].k, {inst:list[i].id, holder:holder});
+  return out;
+}
+
+/* ================= 开始界面 ================= */
+function renderHome(){
+  var h = '';
+  for (var i=0;i<BOARDS.length;i++){
+    var b = BOARDS[i];
+    h += '<button class="board" data-bid="' + b.id + '">'
+       +   '<span class="bn">' + esc(b.name) + '</span>'
+       +   '<span class="bs">' + esc(b.sub) + '</span>'
+       + '</button>';
+  }
+  document.getElementById('boardList').innerHTML = h;
+}
+
+/* ================= 游戏界面 ================= */
+function renderGame(){
+  var b = boardById(S.boardId);
+  document.getElementById('gameName').textContent = b.name;
+  document.getElementById('gameKind').textContent = b.n + ' PLAYERS';
+
+  /* 身份方块库 */
+  var idh = '';
+  for (var i=0;i<b.ids.length;i++) idh += tileHTML(b.ids[i], 'id');
+  document.getElementById('idBank').innerHTML = idh;
+
+  /* 动词 + 号码方块库 */
+  var vh = '';
+  for (var j=0;j<b.verbs.length;j++) vh += tileHTML(b.verbs[j], 'verb');
+  vh += tileHTML('', 'verb');   /* 末尾空白方块 */
+  document.getElementById('verbBank').innerHTML = vh;
+
+  var nh = '';
+  for (var k=1;k<=b.n;k++) nh += tileHTML(String(k), 'num');
+  document.getElementById('numBank').innerHTML = nh;
+
+  renderPlayers();
+  renderRows();
+  renderTails();
+  markSel();
+  document.getElementById('gameScroll').scrollTop = 0;
+}
+
+function renderPlayers(){
+  var b = boardById(S.boardId);
+  var half = 5;
+  var cols = ['', ''];
+  for (var i=0;i<S.players.length;i++){
+    var p = S.players[i];
+    var ci = i < half ? 0 : 1;
+    cols[ci] += '<div class="pcard' + (p.alive ? '' : ' dead') + '" data-drop="p" data-i="' + i + '">'
+             +    '<div class="st" data-st="' + i + '">' + (p.alive ? '🌕' : '☠️') + '</div>'
+             +    '<div class="no">' + (i+1) + '</div>'
+             +    '<div class="slots">' + tilesHTML(p.tiles, 'p' + i) + '</div>'
+             +  '</div>';
+  }
+  document.getElementById('players').innerHTML =
+      '<div class="pcol">' + cols[0] + '</div><div class="pcol">' + cols[1] + '</div>';
+  void b;
+}
+
+function rowLabel(row, list){
+  var kind = row.kind;
+  var n = 0;
+  for (var i=0;i<list.length;i++){ if (list[i].kind === kind) n++; if (list[i] === row) break; }
+  if (kind === 'night') return '<span class="lab"><b>NIGHT ' + roman(n) + '</b><i>' + (n === 1 ? '首夜' : '第' + cnNum(n) + '夜') + '</i></span>';
+  return '<span class="lab"><b>DAY ' + roman(n) + '</b><i>第' + cnNum(n) + '日</i></span>';
+}
+
+function renderRows(){
+  var wrap = document.getElementById('infoList');
+  var old = [];
+  var oldSlots = wrap.querySelectorAll('.slots');
+  for (var o=0;o<oldSlots.length;o++) old.push(oldSlots[o].scrollLeft);
+
+  var h = '';
+  for (var i=0;i<S.rows.length;i++){
+    var r = S.rows[i];
+    h += '<div class="irow" data-drop="r" data-i="' + i + '">'
+       +   rowLabel(r, S.rows)
+       +   '<div class="slots">' + tilesHTML(r.tiles, 'r' + i) + '</div>'
+       + '</div>';
+  }
+  wrap.innerHTML = h;
+  var newSlots = wrap.querySelectorAll('.slots');
+  for (var n=0;n<newSlots.length && n<old.length;n++) newSlots[n].scrollLeft = old[n];
+}
+
+function renderTails(){
+  var bar = document.getElementById('tailsBar');
+  if (S.boardId !== 'b9'){ bar.style.display = 'none'; return; }
+  bar.style.display = 'flex';
+  bar.innerHTML = '<span class="tl">九尾狐 · 尾巴</span>'
+                + '<span class="tgroup">'
+                +   '<button class="tbtn" data-tail="-1">−</button>'
+                +   '<span class="tn">' + S.tails + '</span>'
+                +   '<button class="tbtn" data-tail="1">＋</button>'
+                + '</span>';
+}
+
+/* ================= 选中态 ================= */
+function markSel(){
+  var tiles = document.querySelectorAll('.tile');
+  for (var i=0;i<tiles.length;i++){
+    var t = tiles[i];
+    var on = false;
+    if (sel){
+      if (sel.kind === 'inst') on = (t.getAttribute('data-inst') === sel.id);
+      else on = (!t.getAttribute('data-inst') && t.getAttribute('data-v') === sel.v && t.getAttribute('data-k') === sel.k);
+    }
+    if (on) t.classList.add('sel'); else t.classList.remove('sel');
+  }
+}
+
+/* ================= 数据操作 ================= */
+function holderList(holder){
+  if (!holder) return null;
+  var i = parseInt(holder.slice(1), 10);
+  if (holder.charAt(0) === 'p') return S.players[i] ? S.players[i].tiles : null;
+  return S.rows[i] ? S.rows[i].tiles : null;
+}
+function findInst(id){
+  var i, j, arr;
+  for (i=0;i<S.players.length;i++){
+    arr = S.players[i].tiles;
+    for (j=0;j<arr.length;j++) if (arr[j].id === id) return { arr:arr, idx:j, holder:'p'+i };
+  }
+  for (i=0;i<S.rows.length;i++){
+    arr = S.rows[i].tiles;
+    for (j=0;j<arr.length;j++) if (arr[j].id === id) return { arr:arr, idx:j, holder:'r'+i };
+  }
+  return null;
+}
+function removeInst(id){
+  var f = findInst(id);
+  if (!f) return false;
+  f.arr.splice(f.idx, 1);
+  refreshHolder(f.holder);
+  return true;
+}
+function refreshHolder(holder){
+  if (!holder) return;
+  if (holder.charAt(0) === 'p') renderPlayers(); else renderRows();
+  markSel();
+  saveProg();
+}
+function addTile(holder, t){
+  var list = holderList(holder);
+  if (!list) return;
+  list.push(t);
+  refreshHolder(holder);
+}
+
+/* ================= 点击交互 ================= */
+document.addEventListener('click', function(e){
+  /* 版型按钮 */
+  var bEl = e.target.closest ? e.target.closest('[data-bid]') : null;
+  if (bEl){ openBoard(bEl.getAttribute('data-bid')); return; }
+
+  /* 状态切换 */
+  var stEl = e.target.closest ? e.target.closest('[data-st]') : null;
+  if (stEl && curScreen === 'game'){
+    var i = parseInt(stEl.getAttribute('data-st'), 10);
+    S.players[i].alive = !S.players[i].alive;
+    renderPlayers(); markSel(); saveProg();
+    return;
+  }
+
+  /* 九尾狐 +- */
+  var tb = e.target.closest ? e.target.closest('[data-tail]') : null;
+  if (tb && curScreen === 'game'){
+    var d = parseInt(tb.getAttribute('data-tail'), 10);
+    S.tails = Math.max(0, S.tails + d);
+    renderTails(); saveProg();
+    return;
+  }
+
+  /* 落点格子（卡片 / 信息栏 / 删除区） */
+  var cell = e.target.closest ? e.target.closest('[data-drop]') : null;
+  if (cell && curScreen === 'game'){
+    if (e.target.closest('.tile')) return;      /* 点方块由 pointerup 处理 */
+    if (cell.getAttribute('data-drop') === 'del'){
+      if (sel && sel.kind === 'inst'){ removeInst(sel.id); sel = null; markSel(); }
+      return;
+    }
+    if (sel && sel.kind === 'bank'){
+      addTile(targetHolder(cell), { v:sel.v, k:sel.k, id:uid() });
+    }
+    return;
+  }
+});
+
+function targetHolder(cell){
+  var d = cell.getAttribute('data-drop');
+  return d + cell.getAttribute('data-i');
+}
+
+/* ================= 拖拽 ================= */
+var D = null;
+var justDraggedUntil = 0;
+
+document.addEventListener('pointerdown', function(e){
+  if (curScreen !== 'game' && curScreen !== 'replay') return;
+  if (curScreen === 'replay') return;
+  if (e.pointerType === 'mouse' && e.button !== 0) return;
+  var tile = e.target.closest ? e.target.closest('.tile') : null;
+  if (!tile || tile.classList.contains('dragclone')) return;
+  var r = tile.getBoundingClientRect();
+  D = {
+    el: tile,
+    sx: e.clientX, sy: e.clientY,
+    ox: e.clientX - r.left, oy: e.clientY - r.top,
+    w: r.width, h: r.height,
+    started: false,
+    scrolling: false,
+    bankEl: tile.closest('.bank'),
+    pointerId: e.pointerId,
+    kind: tile.getAttribute('data-inst') ? 'inst' : 'bank',
+    v: tile.getAttribute('data-v'),
+    k: tile.getAttribute('data-k'),
+    id: tile.getAttribute('data-inst') || null,
+    holder: tile.getAttribute('data-holder') || ''
+  };
+}, { passive: true });
+
+document.addEventListener('pointermove', function(e){
+  if (!D || e.pointerId !== D.pointerId) return;
+  var dx = e.clientX - D.sx, dy = e.clientY - D.sy;
+  if (!D.started && !D.scrolling){
+    /* 方块库溢出时：横向滑动 = 滑动这一排，而不是拿起方块 */
+    if (D.bankEl && D.bankEl.scrollWidth > D.bankEl.clientWidth + 2 &&
+        Math.abs(dx) > 9 && Math.abs(dx) > Math.abs(dy) * 1.4){
+      D.scrolling = true;
+      D.scrollFrom = D.bankEl.scrollLeft;
+    } else if (Math.sqrt(dx*dx + dy*dy) >= 6){
+      startDrag();
+    }
+  }
+  if (D.scrolling){
+    D.bankEl.scrollLeft = D.scrollFrom - dx;
+    if (e.cancelable) e.preventDefault();
+    return;
+  }
+  if (!D.started) return;
+  if (e.cancelable) e.preventDefault();
+  moveClone(e.clientX - D.ox, e.clientY - D.oy);
+}, { passive: false });
+
+document.addEventListener('pointerup', function(e){
+  if (!D || e.pointerId !== D.pointerId) return;
+  var d = D;
+  if (d.scrolling){ D = null; return; }
+  if (!d.started){ D = null; tapTile(d.el); return; }
+  var target = hitTest(d);
+  D = null;
+  endDrag(d);
+  justDraggedUntil = Date.now() + 220;
+  dropOn(d, target);
+});
+
+document.addEventListener('pointercancel', function(e){
+  if (!D) return;
+  var d = D; D = null;
+  if (d.started) endDrag(d);
+});
+
+function tapTile(el){
+  var inst = el.getAttribute('data-inst');
+  if (inst){
+    if (sel && sel.kind === 'bank'){
+      /* 已选中库中方块 → 轻点已放置方块 = 放入其所在格 */
+      addTile(el.getAttribute('data-holder'), { v:sel.v, k:sel.k, id:uid() });
+      return;
+    }
+    var id = inst;
+    if (sel && sel.kind === 'inst' && sel.id === id){ sel = null; }
+    else sel = { kind:'inst', id:id };
+    markSel();
+    return;
+  }
+  var v = el.getAttribute('data-v') || '';
+  var k = el.getAttribute('data-k') || 'verb';
+  if (sel && sel.kind === 'bank' && sel.v === v && sel.k === k) sel = null;
+  else sel = { kind:'bank', v:v, k:k };
+  markSel();
+}
+
+var dropCache = [];
+function collectDrop(){
+  dropCache = [];
+  var els = document.querySelectorAll('#screen-game [data-drop]');
+  for (var i=0;i<els.length;i++) dropCache.push({ el:els[i], r:els[i].getBoundingClientRect() });
+}
+function startDrag(){
+  D.started = true;
+  var c = D.el.cloneNode(true);
+  c.classList.remove('pressed');
+  c.classList.add('dragclone');
+  c.style.width = D.w + 'px';
+  c.style.height = D.h + 'px';
+  c.style.left = (D.sx - D.ox) + 'px';
+  c.style.top  = (D.sy - D.oy) + 'px';
+  try {
+    var ck = getComputedStyle(D.el).getPropertyValue('--k');
+    if (ck) c.style.setProperty('--k', ck);
+  } catch(e){}
+  if (D.el.classList.contains('sel')) c.classList.add('sel');
+  document.body.appendChild(c);
+  D.clone = c;
+  D.el.classList.add('ghost');
+  document.body.classList.add('dragging');
+  collectDrop();
+}
+function moveClone(x, y){
+  if (!D || !D.clone) return;
+  D.clone.style.left = x + 'px';
+  D.clone.style.top = y + 'px';
+  var t = hitTest(D);
+  for (var i=0;i<dropCache.length;i++){
+    var el = dropCache[i].el;
+    if (el === t) el.classList.add('hot'); else el.classList.remove('hot');
+  }
+}
+function hitTest(d){
+  if (!d || !d.clone) return null;
+  var left = parseFloat(d.clone.style.left) || 0;
+  var top = parseFloat(d.clone.style.top) || 0;
+  var r = { left: left, top: top, right: left + d.w, bottom: top + d.h };
+  var area = d.w * d.h;
+  var best = null, bestA = 0;
+  for (var i=0;i<dropCache.length;i++){
+    var c = dropCache[i].r;
+    var ox = Math.min(r.right, c.right) - Math.max(r.left, c.left);
+    var oy = Math.min(r.bottom, c.bottom) - Math.max(r.top, c.top);
+    if (ox > 0 && oy > 0){
+      var a = ox * oy;
+      if (a > bestA){ bestA = a; best = dropCache[i].el; }
+    }
+  }
+  if (!best) return null;
+  if (bestA < area * 0.12) return null;
+  return best;
+}
+function endDrag(d){
+  for (var i=0;i<dropCache.length;i++) dropCache[i].el.classList.remove('hot');
+  if (d && d.clone && d.clone.parentNode) d.clone.parentNode.removeChild(d.clone);
+  document.body.classList.remove('dragging');
+  var g = document.querySelectorAll('.tile.ghost');
+  for (var j=0;j<g.length;j++) g[j].classList.remove('ghost');
+  dropCache = [];
+}
+function dropOn(d, target){
+  /* 清掉所有样式残留 */
+  var ghosts = document.querySelectorAll('.tile.ghost');
+  for (var j=0;j<ghosts.length;j++) ghosts[j].classList.remove('ghost');
+
+  if (target){
+    var kind = target.getAttribute('data-drop');
+    if (kind === 'del'){
+      if (d.kind === 'inst') removeInst(d.id);
+      return;
+    }
+    if (d.kind === 'inst'){
+      var f = findInst(d.id);
+      if (!f) return;
+      var t = f.arr.splice(f.idx, 1)[0];
+      refreshHolder(f.holder);
+      addTile(targetHolder(target), t);
+      return;
+    }
+    addTile(targetHolder(target), { v:d.v, k:d.k, id:uid() });
+    return;
+  }
+  /* 没有落点：原样返回 */
+  if (d.el && d.el.classList.contains('ghost')) d.el.classList.remove('ghost');
+}
+
+/* ================= 对局控制 ================= */
+function openBoard(bid){
+  if (!S || S.boardId !== bid) S = newState(bid);
+  sel = null;
+  renderGame();
+  go('game');
+  saveProg();
+}
+function backHome(){
+  saveProg();
+  renderHome();
+  go('home');
+}
+function endGame(){
+  if (!S) { backHome(); return; }
+  var b = boardById(S.boardId);
+  var hist = loadHist();
+  hist.unshift({ id: uid(), bid: S.boardId, name: b.name, ts: Date.now(), state: JSON.parse(JSON.stringify(S)) });
+  if (hist.length > 120) hist.length = 120;
+  store.set('wj_hist', JSON.stringify(hist));
+  S = null; sel = null;
+  store.del('wj_prog');
+  renderHome();
+  go('home');
+}
+function loadHist(){
+  try { var h = JSON.parse(store.get('wj_hist') || '[]'); return Array.isArray(h) ? h : []; } catch(e){ return []; }
+}
+function saveHist(h){ store.set('wj_hist', JSON.stringify(h)); }
+
+/* ================= 历史 ================= */
+function fmtDate(ts){
+  var d = new Date(ts);
+  function p(n){ return n < 10 ? '0' + n : '' + n; }
+  return d.getFullYear() + '-' + p(d.getMonth()+1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+}
+function renderHist(){
+  var hist = loadHist();
+  var box = document.getElementById('histList');
+  if (!hist.length){ box.innerHTML = '<div class="empty">暂无历史记录</div>'; return; }
+  var h = '';
+  for (var i=0;i<hist.length;i++){
+    var it = hist[i];
+    h += '<div class="hitem">'
+       +   '<div class="ht"><span class="hn">' + esc(it.name) + '</span><span class="hd">' + fmtDate(it.ts) + '</span></div>'
+       +   '<div class="hb">'
+       +     '<button data-hview="' + it.id + '">查看复盘</button>'
+       +     '<button data-hload="' + it.id + '">载入</button>'
+       +     '<button data-hdel="' + it.id + '">删除</button>'
+       +   '</div>'
+       + '</div>';
+  }
+  box.innerHTML = h;
+}
+
+/* ================= 复盘（只读） ================= */
+function renderReplay(st, title){
+  replayState = st;
+  document.getElementById('replayName').textContent = title;
+  var b = boardById(st.boardId);
+  var box = document.getElementById('replayScroll');
+
+  var h = '<div class="players">';
+  var cols = ['', ''];
+  for (var i=0;i<st.players.length;i++){
+    var p = st.players[i];
+    var ci = i < 5 ? 0 : 1;
+    cols[ci] += '<div class="pcard' + (p.alive ? '' : ' dead') + '" data-i="' + i + '">'
+             +    '<div class="st">' + (p.alive ? '🌕' : '☠️') + '</div>'
+             +    '<div class="no">' + (i+1) + '</div>'
+             +    '<div class="slots">' + tilesHTML(p.tiles, '') + '</div>'
+             +  '</div>';
+  }
+  h += '<div class="pcol">' + cols[0] + '</div><div class="pcol">' + cols[1] + '</div></div>';
+
+  if (st.boardId === 'b9'){
+    h += '<div class="tails" style="display:flex;">'
+       +   '<span class="tl">九尾狐 · 尾巴</span>'
+       +   '<span class="tn" style="margin-left:auto;">' + st.tails + '</span>'
+       + '</div>';
+  }
+
+  h += '<div class="info" style="margin-top:9px;border-top:1.4px solid var(--ink);padding-top:9px;">';
+  for (var j=0;j<st.rows.length;j++){
+    var r = st.rows[j];
+    h += '<div class="irow">' + rowLabel(r, st.rows) + '<div class="slots">' + tilesHTML(r.tiles, '') + '</div></div>';
+  }
+  h += '</div>';
+  box.innerHTML = h;
+  box.scrollTop = 0;
+  void b;
+}
+
+/* ================= 事件绑定 ================= */
+document.getElementById('btnHistory').addEventListener('click', function(){ renderHist(); go('history'); });
+document.getElementById('btnHistBack').addEventListener('click', function(){ go('home'); });
+document.getElementById('btnClearHist').addEventListener('click', function(){
+  saveHist([]); renderHist();
+});
+document.getElementById('histList').addEventListener('click', function(e){
+  var t = e.target;
+  var v = t.getAttribute('data-hview'), l = t.getAttribute('data-hload'), d = t.getAttribute('data-hdel');
+  var hist = loadHist();
+  var i;
+  if (v || l || d){
+    for (i=0;i<hist.length;i++){
+      if (v && hist[i].id === v){ renderReplay(hist[i].state, hist[i].name + ' · 复盘'); go('replay'); return; }
+      if (l && hist[i].id === l){
+        S = JSON.parse(JSON.stringify(hist[i].state));
+        sel = null; renderGame(); go('game'); saveProg();
+        return;
+      }
+      if (d && hist[i].id === d){ hist.splice(i,1); saveHist(hist); renderHist(); return; }
+    }
+  }
+});
+document.getElementById('btnReplayBack').addEventListener('click', function(){ go('history'); });
+document.getElementById('btnBack').addEventListener('click', backHome);
+document.getElementById('btnEnd').addEventListener('click', endGame);
+document.getElementById('btnAdd').addEventListener('click', function(){
+  if (!S) return;
+  S.rows.push({ kind:'night', tiles:[] });
+  S.rows.push({ kind:'day', tiles:[] });
+  renderRows(); saveProg();
+  var sc = document.getElementById('gameScroll');
+  sc.scrollTop = sc.scrollHeight;
+});
+
+/* 设置 */
+var mask = document.getElementById('sheetMask');
+document.getElementById('btnSettings').addEventListener('click', function(){
+  mask.classList.add('on');
+});
+document.getElementById('btnCloseSheet').addEventListener('click', function(){ mask.classList.remove('on'); });
+mask.addEventListener('click', function(e){ if (e.target === mask) mask.classList.remove('on'); });
+document.getElementById('fsRange').addEventListener('input', function(){
+  pref.fs = parseInt(this.value, 10) / 100;
+  applyPref(); savePref();
+});
+document.getElementById('tsRange').addEventListener('input', function(){
+  pref.ts = parseInt(this.value, 10) / 100;
+  applyPref(); savePref();
+});
+
+/* ================= Android 返回键 ================= */
+window.appBack = function(){
+  if (mask.classList.contains('on')){ mask.classList.remove('on'); return true; }
+  if (sel){ sel = null; markSel(); return true; }
+  if (curScreen === 'game'){ backHome(); return true; }
+  if (curScreen === 'replay'){ renderHist(); go('history'); return true; }
+  if (curScreen === 'history'){ go('home'); return true; }
+  if (typeof AndroidStore !== 'undefined' && AndroidStore.exitApp) {
+    try { AndroidStore.exitApp(); } catch(e){}
+  }
+  return false;
+};
+
+/* ================= 启动 ================= */
+applyPref();
+renderHome();
+if (typeof AndroidStore !== 'undefined' && AndroidStore.ready) {
+  try { AndroidStore.ready(); } catch(e){}
+}
+window.addEventListener('resize', function(){ if (curScreen === 'game') markSel(); });
+
+/* ================= PWA 离线缓存（网页版 / 主屏幕安装用） ================= */
+if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator
+    && /^https?:$/.test(location.protocol)) {
+  window.addEventListener('load', function(){
+    try { navigator.serviceWorker.register('sw.js').catch(function(){}); } catch(e){}
+  });
+}
+})();
+</script>
+</body>
+</html>
