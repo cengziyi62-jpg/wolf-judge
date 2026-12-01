@@ -1,0 +1,20 @@
+# 统一换行符：仓库内一律 LF，避免云端 macOS 跑 bash 脚本时报 bad interpreter
+* text=auto eol=lf
+
+*.sh        text eol=lf
+*.yml       text eol=lf
+*.yaml      text eol=lf
+*.swift     text eol=lf
+*.py        text eol=lf
+*.html      text eol=lf
+*.js        text eol=lf
+*.json      text eol=lf
+*.xml       text eol=lf
+*.plist     text eol=lf
+*.pbxproj   text eol=lf
+*.xcscheme  text eol=lf
+
+# 二进制，别做行尾转换
+*.png       binary
+*.apk       binary
+*.keystore  binary
