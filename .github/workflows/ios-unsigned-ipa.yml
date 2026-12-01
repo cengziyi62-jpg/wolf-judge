@@ -47,18 +47,34 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             clean archive | tee "$RUNNER_TEMP/build.log"
 
-      - name: 组装未签名 IPA
+      - name: 组装可重签 IPA（ad-hoc 签名 + 校验）
         run: |
           set -e
           APP="$RUNNER_TEMP/WolfJudge.xcarchive/Products/Applications/WolfJudge.app"
           test -d "$APP"
-          ls -la "$APP"
           # 确认网页资源真的进包了
           test -f "$APP/web/index.html"
+
+          # 关键一步：先做一次 ad-hoc 签名。
+          # CODE_SIGNING_ALLOWED=NO 产出的二进制没有 LC_CODE_SIGNATURE 槽位，
+          # 第三方签名工具（全能签等）写进去的签名无处承载，系统校验判为无效，
+          # 表现为「签名成功但装不上」。这里补一个合法的 ad-hoc 签名，
+          # 让二进制自带签名槽 + _CodeSignature，重签时就是常规替换。
+          xattr -cr "$APP"
+          /usr/bin/codesign --force --sign - --timestamp=none "$APP"
+          /usr/bin/codesign --verify --deep --strict --verbose=2 "$APP"
+          /usr/bin/codesign -dv --verbose=4 "$APP" 2>&1 | head -20
+          test -d "$APP/_CodeSignature" || { echo "缺少 _CodeSignature"; exit 1; }
+          /usr/bin/otool -l "$APP/WolfJudge" | grep -q LC_CODE_SIGNATURE \
+            || { echo "二进制缺少 LC_CODE_SIGNATURE 槽位"; exit 1; }
+          echo "签名槽与 _CodeSignature 均存在"
+
           mkdir -p "$RUNNER_TEMP/Payload"
           cp -R "$APP" "$RUNNER_TEMP/Payload/"
           cd "$RUNNER_TEMP"
-          zip -qry WolfJudge-unsigned.ipa Payload
+          # -X 去掉额外的扩展属性，避免 zip 里混入 __MACOSX 之类的垃圾条目
+          zip -qrX WolfJudge-unsigned.ipa Payload
+          unzip -l WolfJudge-unsigned.ipa | head -20
           ls -lh WolfJudge-unsigned.ipa
 
       - name: 挂到 Release（iPad 浏览器直接下 .ipa，不用解压）
