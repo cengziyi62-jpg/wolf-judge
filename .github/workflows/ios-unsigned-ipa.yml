@@ -18,9 +18,10 @@ permissions:
 
 jobs:
   build:
-    # 用 macos-latest 而不是钉死的 macos-14：镜像下线后，钉死的标签会让任务
-    # 一启动就被取消（没有 runner 接手，日志为空）
-    runs-on: macos-latest
+    # 钉 macos-15（实测：Xcode 16.4 / macOS 15.8，分配秒级）。
+    # macos-latest 目前指向 macOS 26 镜像，在本仓库会一直排队到 15 分钟后被取消；
+    # macos-14 已下线，任务一启动就直接 cancelled。
+    runs-on: macos-15
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
