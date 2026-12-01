@@ -705,6 +705,8 @@ function applyTheme(){
   document.documentElement.setAttribute('data-theme', t);
   var meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.setAttribute('content', t === 'dark' ? '#131313' : '#ffffff');
+  /* 通知原生层同步状态栏 / WebView 底色（安卓与 iOS 都从 AndroidStore 这个口子进） */
+  if (hasBridge){ try { AndroidStore.set('wj_theme', t); } catch(e){} }
   var seg = document.getElementById('themeSeg');
   if (seg){
     var bs = seg.querySelectorAll('[data-theme]');

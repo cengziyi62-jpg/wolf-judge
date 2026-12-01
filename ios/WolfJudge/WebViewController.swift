@@ -14,6 +14,25 @@ final class WebViewController: UIViewController {
     private var webView: WKWebView!
     private var handlers: [MessageProxy] = []
     private var keyboardObservers: [NSObjectProtocol] = []
+    private var themeObservers: [NSObjectProtocol] = []
+
+    /// 页面当前是不是深色；决定状态栏文字颜色与窗口底色
+    private var themeIsDark = false
+
+    override var preferredStatusBarStyle: UIStatusBarStyle {
+        if themeIsDark { return .lightContent }
+        if #available(iOS 13.0, *) { return .darkContent }
+        return .default
+    }
+
+    /// 跟随页面主题刷新原生外观（页面切浅色/深色时由 LocalStore 通知）
+    private func applyChrome(dark: Bool) {
+        themeIsDark = dark
+        view.backgroundColor = dark
+            ? UIColor(red: 0x13 / 255.0, green: 0x13 / 255.0, blue: 0x13 / 255.0, alpha: 1)
+            : .systemBackground
+        setNeedsStatusBarAppearanceUpdate()
+    }
 
     /// 键盘遮住的高度（points）。页面是 position:fixed 铺满，收缩 WebView 的 frame
     /// 就会让所有 .screen 跟着缩，内部滚动容器自动可滚 —— 等价于安卓的 adjustResize。
@@ -23,14 +42,27 @@ final class WebViewController: UIViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        view.backgroundColor = .white
+        applyChrome(dark: LocalStore.shared.snapshot["wj_theme"] == "dark")
         setupWebView()
         loadPage()
         observeKeyboard()
+        observeTheme()
     }
 
     deinit {
         keyboardObservers.forEach { NotificationCenter.default.removeObserver($0) }
+        themeObservers.forEach { NotificationCenter.default.removeObserver($0) }
+    }
+
+    /// 页面在「设置 → 界面设置」里换主题时，同步状态栏与窗口底色
+    private func observeTheme() {
+        let token = NotificationCenter.default.addObserver(
+            forName: .wjThemeChanged, object: nil, queue: .main
+        ) { [weak self] note in
+            guard let self = self else { return }
+            self.applyChrome(dark: (note.object as? String) == "dark")
+        }
+        themeObservers.append(token)
     }
 
     override func viewDidLayoutSubviews() {
@@ -97,8 +129,8 @@ final class WebViewController: UIViewController {
         let webView = WKWebView(frame: view.bounds, configuration: configuration)
         webView.autoresizingMask = [.flexibleWidth]
         webView.isOpaque = false
-        webView.backgroundColor = .white
-        webView.scrollView.backgroundColor = .white
+        webView.backgroundColor = .clear
+        webView.scrollView.backgroundColor = .clear
         webView.scrollView.bounces = false
         webView.scrollView.alwaysBounceVertical = false
         webView.scrollView.alwaysBounceHorizontal = false

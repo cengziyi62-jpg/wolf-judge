@@ -37,5 +37,18 @@ final class LocalStore {
                 defaults.removeObject(forKey: prefix + key)
             }
         }
+        // 页面切换浅色 / 深色后，通知原生层同步状态栏与窗口底色
+        if key == "wj_theme" {
+            let dark = (value == "dark")
+            DispatchQueue.main.async {
+                NotificationCenter.default.post(name: .wjThemeChanged,
+                                                object: dark ? "dark" : "light")
+            }
+        }
     }
+}
+
+extension Notification.Name {
+    /// 页面主题变化（object 为 "dark" / "light"）
+    static let wjThemeChanged = Notification.Name("wjThemeChanged")
 }

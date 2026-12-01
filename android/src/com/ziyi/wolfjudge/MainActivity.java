@@ -25,6 +25,7 @@ public class MainActivity extends Activity {
         web = new WebView(this);
         web.setBackgroundColor(0xFFFFFFFF);
         web.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        applyThemeChrome(getSharedPreferences(PREFS, MODE_PRIVATE).getString("wj_theme", null));
 
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
@@ -43,6 +44,19 @@ public class MainActivity extends Activity {
         web.loadUrl("file:///android_asset/index.html");
 
         setContentView(web);
+    }
+
+    /** 跟随页面主题（设置里选浅色/深色/跟随系统后，页面会把结果写进 wj_theme） */
+    private void applyThemeChrome(String theme) {
+        if (web == null) {
+            return;
+        }
+        boolean dark = "dark".equals(theme);
+        int bg = dark ? 0xFF131313 : 0xFFFFFFFF;
+        int bar = dark ? 0xFF131313 : 0xFF111111;
+        web.setBackgroundColor(bg);
+        getWindow().setStatusBarColor(bar);
+        getWindow().setNavigationBarColor(bar);
     }
 
     /** 持久化存储 + 返回键通信 */
@@ -70,6 +84,14 @@ public class MainActivity extends Activity {
                     sp().edit().putString(key, value).apply();
                 }
             } catch (Throwable ignored) {
+            }
+            if ("wj_theme".equals(key)) {
+                final String th = value;
+                runOnUiThread(new Runnable() {
+                    public void run() {
+                        applyThemeChrome(th);
+                    }
+                });
             }
         }
 
