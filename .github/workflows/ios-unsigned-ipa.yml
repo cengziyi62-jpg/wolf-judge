@@ -4,6 +4,11 @@ name: Build iOS IPA (unsigned)
 # 产出未签名的 .ipa，下载后用 Sideloadly / AltStore 用自己的 Apple ID 签一次即可安装。
 on:
   workflow_dispatch:
+    inputs:
+      runs_on:
+        description: 'runner 标签（macos-13 / macos-14 / macos-15）'
+        required: false
+        default: 'macos-15'
   push:
     paths:
       - "ios/**"
@@ -19,9 +24,10 @@ permissions:
 jobs:
   build:
     # 钉 macos-15（实测：Xcode 16.4 / macOS 15.8，分配秒级）。
-    # macos-latest 目前指向 macOS 26 镜像，在本仓库会一直排队到 15 分钟后被取消；
-    # macos-14 已下线，任务一启动就直接 cancelled。
-    runs-on: macos-15
+    # 注意：runner 池子会忙，排队满 15 分钟会被 GitHub 直接回收（表现为 cancelled、
+    # runner_name 为空、一个步骤都没跑）。真遇到时用 workflow_dispatch 的 runs_on
+    # 换个池子（macos-14 / macos-13）重试。
+    runs-on: ${{ github.event.inputs.runs_on || 'macos-15' }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
